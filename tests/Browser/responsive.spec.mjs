@@ -47,7 +47,6 @@ const developerPages = [
     ['developer-branches', '/developer/branches'],
     ['developer-users', '/developer/users'],
     ['developer-config', '/developer/config'],
-    ['worship', '/ibadah/penatalayan'],
 ];
 
 async function login(page, username) {
@@ -70,7 +69,6 @@ async function assertResponsive(page, label) {
         const root = document.documentElement;
         const allowedSelector = [
             '.table-wrap',
-            '.worship-steward-table-wrap',
             '.member-feedback-recap-group-table-wrap',
             '.member-feedback-recap-table-wrap',
             '.dg-recap-group-report-table-wrap',
@@ -318,7 +316,6 @@ async function assertWideTablesScrollable(page, label) {
     const failures = await page.evaluate(async () => {
         const wrapperSelector = [
             '.table-wrap',
-            '.worship-steward-table-wrap',
             '.member-feedback-recap-group-table-wrap',
             '.member-feedback-recap-table-wrap',
             '.dg-recap-group-report-table-wrap',
@@ -879,11 +876,11 @@ for (const viewport of viewports) {
             }
         });
 
-        test('developer and worship pages stay within the viewport', async ({ page }) => {
+        test('developer pages stay within the viewport', async ({ page }) => {
             await login(page, 'responsive_developer');
             const pages = exhaustive
                 ? developerPages
-                : developerPages.filter(([name]) => ['developer-dashboard', 'worship'].includes(name));
+                : developerPages.filter(([name]) => ['developer-dashboard'].includes(name));
             for (const [name, url] of pages) {
                 const response = await goto(page, url);
                 expect(response?.status(), `${name} response`).toBeLessThan(400);
@@ -900,22 +897,6 @@ for (const viewport of viewports) {
                 ['central-dashboard', '/pemuridan/dashboard'],
                 ['central-journey', '/pemuridan/spiritual-journey'],
                 ['central-settings', '/pengaturan'],
-            ]) {
-                const response = await goto(page, url);
-                expect(response?.status(), `${name} response`).toBeLessThan(400);
-                await assertResponsive(page, name);
-                await assertAccessibleBasics(page, name);
-                await assertWideTablesScrollable(page, name);
-            }
-            if (viewport.width <= 1024) await openMobileSidebar(page);
-        });
-
-        test('steward pages stay within the viewport', async ({ page }) => {
-            test.skip(!exhaustive);
-            await login(page, 'responsive_steward');
-            for (const [name, url] of [
-                ['steward-worship', '/ibadah/penatalayan'],
-                ['steward-settings', '/pengaturan'],
             ]) {
                 const response = await goto(page, url);
                 expect(response?.status(), `${name} response`).toBeLessThan(400);

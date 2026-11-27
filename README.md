@@ -4,8 +4,8 @@ Project ini adalah aplikasi Laravel mandiri untuk REC. Aplikasi tidak membutuhka
 
 ## Struktur Penting
 
-- `routes/web.php` berisi route Laravel per domain, misalnya `/publik/jurnal-dg`, `/materi`, `/pemuridan/dashboard`, `/pemuridan/msk`, `/pemuridan/pohon`, dan `/ibadah/penatalayan`.
-- `app/Http/Controllers` berisi controller Laravel untuk domain auth, publik, pemuridan, ibadah, settings, file aman, dan kompatibilitas URL.
+- `routes/web.php` berisi route Laravel per domain, misalnya `/publik/jurnal-dg`, `/materi`, `/pemuridan/dashboard`, `/pemuridan/msk`, dan `/pemuridan/pohon`.
+- `app/Http/Controllers` berisi controller Laravel untuk domain auth, publik, pemuridan, settings, file aman, dan kompatibilitas URL.
 - `app/Models` berisi model Eloquent yang terhubung ke tabel MySQL aplikasi.
 - `app/Services` berisi service domain untuk data halaman, penulisan data, upload file, autentikasi, dan katalog materi.
 - `app/Support/Helpers` berisi helper domain yang masih dipakai oleh view/service hasil refactor.
@@ -34,7 +34,6 @@ Data aplikasi disimpan di tabel MySQL Laravel seperti:
 - `msk_participants`
 - `church_files`
 - `public_material_menus`
-- `worship_service_schedules`
 
 Jalankan migrasi database:
 

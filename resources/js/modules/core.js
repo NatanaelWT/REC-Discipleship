@@ -142,7 +142,7 @@ function setupSimpleFilters(scope = document) {
 
 function setupTableScrollAccessibility(scope = document) {
     const areas = scope.querySelectorAll(
-        '.table-wrap, .worship-steward-table-wrap, .member-feedback-recap-table-wrap, .dg-recap-group-report-table-wrap, .tree-group-journal-table-wrap',
+        '.table-wrap, .member-feedback-recap-table-wrap, .dg-recap-group-report-table-wrap, .tree-group-journal-table-wrap',
     );
     areas.forEach((area) => {
         if (area.getAttribute('data-table-scroll-a11y-ready') === '1') return;

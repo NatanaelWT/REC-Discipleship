@@ -20,7 +20,6 @@ class FrontendAssetDomainTest extends TestCase
         $this->assertSame('discipleship', frontend_asset_domain('msk_classes', 'page-msk_classes'));
         $this->assertSame('discipleship', frontend_asset_domain('difficult_questions_admin', 'page-difficult-questions-admin'));
         $this->assertSame('developer', frontend_asset_domain('developer_dashboard', 'page-developer'));
-        $this->assertSame('worship', frontend_asset_domain('worship_penatalayan'));
         $this->assertSame('core', frontend_asset_domain('settings', 'page-settings'));
         $this->assertSame('core', frontend_asset_domain('', 'page-file-preview-standalone'));
     }
@@ -44,7 +43,7 @@ class FrontendAssetDomainTest extends TestCase
         }
     }
 
-    public function test_developer_and_worship_domains_include_shared_page_header_selectors(): void
+    public function test_developer_domain_includes_shared_page_header_selectors(): void
     {
         $selectors = [
             '.discipleship-page-header {',
@@ -57,13 +56,11 @@ class FrontendAssetDomainTest extends TestCase
             '.discipleship-page-header__stat-value',
         ];
 
-        foreach (['developer', 'worship'] as $domain) {
-            $css = file_get_contents(dirname(__DIR__, 2)."/resources/css/generated/{$domain}.css");
+        $css = file_get_contents(dirname(__DIR__, 2).'/resources/css/generated/developer.css');
 
-            $this->assertIsString($css);
-            foreach ($selectors as $selector) {
-                $this->assertStringContainsString($selector, $css);
-            }
+        $this->assertIsString($css);
+        foreach ($selectors as $selector) {
+            $this->assertStringContainsString($selector, $css);
         }
     }
 }

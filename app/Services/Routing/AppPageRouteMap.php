@@ -39,8 +39,6 @@ class AppPageRouteMap
         'msk_classes' => 'discipleship.msk-classes',
         'discipleship_targets' => 'discipleship.targets',
         'difficult_questions_admin' => 'discipleship.difficult-questions',
-        'worship_penatalayan' => 'worship.penatalayan',
-        'worship_penatalayan_image' => 'worship.penatalayan.image',
         'secure_file' => 'secure-file.show',
     ];
 

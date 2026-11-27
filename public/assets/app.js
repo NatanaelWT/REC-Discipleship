@@ -2228,7 +2228,6 @@
       const selector = [
         '[data-table-horizontal-scroll]',
         '.table-wrap',
-        '.worship-steward-table-wrap',
         '.member-feedback-recap-table-wrap',
         '.dg-recap-group-report-table-wrap',
         '.tree-group-journal-table-wrap',
@@ -3007,86 +3006,6 @@
           closeMskCreate();
         }
       });
-    }
-
-    const worshipAttendanceModal = document.querySelector('[data-worship-attendance-modal]');
-    if (worshipAttendanceModal) {
-      const titleEl = worshipAttendanceModal.querySelector('[data-worship-attendance-title]');
-      const bodyEl = worshipAttendanceModal.querySelector('[data-worship-attendance-body]');
-      const templateMap = new Map();
-
-      document.querySelectorAll('template[data-worship-attendance-template]').forEach((templateEl) => {
-        const reportId = templateEl.getAttribute('data-worship-attendance-template') || '';
-        if (reportId) {
-          templateMap.set(reportId, templateEl);
-        }
-      });
-
-      const openWorshipAttendance = (reportId) => {
-        const key = String(reportId || '').trim();
-        if (!key || !templateMap.has(key)) {
-          return;
-        }
-        const templateEl = templateMap.get(key);
-        const modalTitle = templateEl?.getAttribute('data-worship-attendance-template-title') || 'Isi Kehadiran';
-        const templateHtml = templateEl ? templateEl.innerHTML : '';
-
-        if (titleEl) {
-          titleEl.textContent = modalTitle;
-        }
-        if (bodyEl) {
-          bodyEl.innerHTML = templateHtml;
-        }
-
-        worshipAttendanceModal.classList.add('is-open');
-        worshipAttendanceModal.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('modal-open');
-
-        if (bodyEl) {
-          const firstInput = bodyEl.querySelector('input, select, textarea');
-          if (firstInput && typeof firstInput.focus === 'function') {
-            firstInput.focus();
-          }
-        }
-      };
-
-      const closeWorshipAttendance = () => {
-        worshipAttendanceModal.classList.remove('is-open');
-        worshipAttendanceModal.setAttribute('aria-hidden', 'true');
-        document.body.classList.remove('modal-open');
-      };
-
-      document.addEventListener('click', function (event) {
-        const trigger = event.target.closest('[data-worship-attendance-open]');
-        if (!trigger) {
-          return;
-        }
-        event.preventDefault();
-        openWorshipAttendance(trigger.getAttribute('data-worship-attendance-open') || '');
-      });
-
-      worshipAttendanceModal.addEventListener('click', function (event) {
-        if (event.target === worshipAttendanceModal) {
-          closeWorshipAttendance();
-          return;
-        }
-        const closeTrigger = event.target.closest('[data-worship-attendance-close]');
-        if (closeTrigger) {
-          event.preventDefault();
-          closeWorshipAttendance();
-        }
-      });
-
-      document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape' && worshipAttendanceModal.classList.contains('is-open')) {
-          closeWorshipAttendance();
-        }
-      });
-
-      const autoOpenId = worshipAttendanceModal.getAttribute('data-worship-attendance-auto-open') || '';
-      if (autoOpenId) {
-        openWorshipAttendance(autoOpenId);
-      }
     }
 
     function setupMskForm(mskForm) {
@@ -5022,7 +4941,6 @@
         '[data-msk-view-open]',
         '[data-spiritual-journey-view-open]',
         '[data-file-preview-open]',
-        '[data-worship-attendance-open]',
         '[data-dg-recap-modal-open]'
       ].join(',');
       document.addEventListener('click', (event) => {

@@ -38,7 +38,6 @@ class ResponsiveAuditSeeder extends Seeder
         foreach ([
             ['responsive_branch', 'pemuridan_cabang', $branchIds['kutisari']],
             ['responsive_central', 'pemuridan_pusat', null],
-            ['responsive_steward', 'pelayan', null],
             ['responsive_developer', 'developer', null],
         ] as [$username, $scope, $branchId]) {
             User::query()->create([

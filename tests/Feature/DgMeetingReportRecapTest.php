@@ -225,7 +225,7 @@ class DgMeetingReportRecapTest extends TestCase
         $this->actingAsRecUser('pelayan', null, 'pelayan');
 
         $this->get('/pemuridan/laporan-dg/ekspor')
-            ->assertRedirect(route('worship.penatalayan', ['error' => 'access_denied']));
+            ->assertRedirect(route('auth.login'));
     }
 
     public function test_calendar_cells_keep_dates_and_report_counts_visible(): void

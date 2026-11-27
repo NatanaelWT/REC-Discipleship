@@ -31,7 +31,9 @@ class CurrentUserContext
     {
         $user = $this->user();
 
-        return $user instanceof User && (bool) ($user->is_active ?? true);
+        return $user instanceof User
+            && (bool) ($user->is_active ?? true)
+            && UserAccessRole::tryFromStoredValue((string) ($user->access_scope ?? '')) !== null;
     }
 
     public function username(): string
@@ -52,7 +54,6 @@ class CurrentUserContext
     {
         return match ($this->role()) {
             UserAccessRole::Developer => 'developer',
-            UserAccessRole::Steward => 'pelayan',
             UserAccessRole::DiscipleshipBranch, UserAccessRole::DiscipleshipCentral => 'pemuridan',
         };
     }
@@ -107,11 +108,6 @@ class CurrentUserContext
         return $this->isLoggedIn() && $this->role() === UserAccessRole::DiscipleshipCentral;
     }
 
-    public function isSteward(): bool
-    {
-        return $this->isLoggedIn() && $this->role() === UserAccessRole::Steward;
-    }
-
     public function isCentralDiscipleshipReadonly(): bool
     {
         return $this->isDiscipleshipCentral();
@@ -141,16 +137,6 @@ class CurrentUserContext
         return $this->isDeveloperExperimentBranch();
     }
 
-    public function canAccessStewardship(): bool
-    {
-        return $this->isLoggedIn() && $this->role()->canAccessStewardship();
-    }
-
-    public function canAccessWorship(): bool
-    {
-        return $this->canAccessStewardship();
-    }
-
     public function canAccessPage(string $page): bool
     {
         $page = trim($page);
@@ -160,14 +146,6 @@ class CurrentUserContext
 
         if ($this->isDeveloper()) {
             return true;
-        }
-
-        if (is_worship_page($page)) {
-            return $this->canAccessStewardship();
-        }
-
-        if ($this->isSteward()) {
-            return isset(worship_only_page_map()[$page]);
         }
 
         if ($this->isDiscipleshipBranch()) {
@@ -189,7 +167,7 @@ class CurrentUserContext
         }
 
         if ($this->isDeveloper()) {
-            if (is_worship_action($action) || $action === 'save_difficult_question_answer') {
+            if ($action === 'save_difficult_question_answer') {
                 return true;
             }
 
@@ -198,14 +176,6 @@ class CurrentUserContext
             }
 
             return isset(central_readonly_action_map()[$action]);
-        }
-
-        if (is_worship_action($action)) {
-            return $this->canAccessStewardship();
-        }
-
-        if ($this->isSteward()) {
-            return isset(worship_only_action_map()[$action]);
         }
 
         if ($this->isDiscipleshipBranch()) {
@@ -285,10 +255,6 @@ class CurrentUserContext
             return 'developer_dashboard';
         }
 
-        if ($this->canAccessStewardship()) {
-            return 'worship_penatalayan';
-        }
-
         return 'discipleship_dashboard';
     }
 
@@ -297,10 +263,6 @@ class CurrentUserContext
      */
     private function secureUploadPrefixes(): array
     {
-        if ($this->isSteward()) {
-            return [];
-        }
-
         if ($this->isDiscipleshipBranch() || $this->isDiscipleshipCentral()) {
             return restricted_secure_upload_prefixes();
         }

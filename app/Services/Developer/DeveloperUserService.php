@@ -18,7 +18,6 @@ class DeveloperUserService
         return [
             UserAccessRole::DiscipleshipBranch->value => UserAccessRole::DiscipleshipBranch->label(),
             UserAccessRole::DiscipleshipCentral->value => UserAccessRole::DiscipleshipCentral->label(),
-            UserAccessRole::Steward->value => UserAccessRole::Steward->label(),
             UserAccessRole::Developer->value => UserAccessRole::Developer->label(),
         ];
     }

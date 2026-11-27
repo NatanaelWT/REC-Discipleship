@@ -78,10 +78,9 @@ class MaintenanceModeTest extends TestCase
         $this->enableMaintenanceMode();
         $this->seedUser('branch_user', 'pemuridan_cabang');
         $this->seedUser('central_user', 'pemuridan_pusat', ['branch_id' => null]);
-        $this->seedUser('steward_user', 'pelayan', ['branch_id' => null]);
         $developerId = $this->seedUser('developer', 'developer', ['branch_id' => null]);
 
-        foreach (['branch_user', 'central_user', 'steward_user'] as $username) {
+        foreach (['branch_user', 'central_user'] as $username) {
             $this->post('/login', [
                 'username' => $username,
                 'password' => 'secret-test',

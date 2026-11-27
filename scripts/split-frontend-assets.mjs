@@ -7,7 +7,7 @@ const projectRoot = process.cwd();
 const sourcePath = path.join(projectRoot, 'public/assets/style.css');
 const outputDirectory = path.join(projectRoot, 'resources/css/generated');
 const licenseDirectory = path.join(projectRoot, 'public/assets/fonts/licenses');
-const domains = ['core', 'public', 'discipleship', 'developer', 'worship'];
+const domains = ['core', 'public', 'discipleship', 'developer'];
 
 const domainPatterns = {
     public: [
@@ -21,11 +21,6 @@ const domainPatterns = {
     developer: [
         /(?:^|[^a-z0-9_-])page-developer/i,
         /(?:^|[^a-z0-9_-])developer-/i,
-    ],
-    worship: [
-        /(?:^|[^a-z0-9_-])page-worship/i,
-        /(?:^|[^a-z0-9_-])worship-/i,
-        /(?:^|[^a-z0-9_-])penatalayan/i,
     ],
     discipleship: [
         /(?:^|[^a-z0-9_-])page-discipleship/i,
@@ -81,12 +76,12 @@ const sharedComponentPatterns = [
 function selectorDomains(selector) {
     const domain = sharedComponentPatterns.some((pattern) => pattern.test(selector))
         ? 'core'
-        : ['public', 'developer', 'worship', 'discipleship'].find((candidate) => (
+        : ['public', 'developer', 'discipleship'].find((candidate) => (
             domainPatterns[candidate].some((pattern) => pattern.test(selector))
         )) || 'core';
 
     return selector.includes('discipleship-page-header')
-        ? [...new Set([domain, 'developer', 'worship'])]
+        ? [...new Set([domain, 'developer'])]
         : [domain];
 }
 

@@ -75,10 +75,6 @@ const bootRouteModule = () => {
     const body = document.body;
     if (!body) return;
 
-    if (body.dataset.frontendDomain === 'worship' || body.matches('[class*="page-worship"], .page-worship_penatalayan')) {
-        import('./modules/worship.js');
-    }
-
     // The established feature-rich script is retained for discipleship only
     // during the compatibility release. Other domains never request this chunk.
     if (isDiscipleshipPage()) {

@@ -7,17 +7,20 @@ enum UserAccessRole: string
     case Developer = 'developer';
     case DiscipleshipBranch = 'pemuridan_cabang';
     case DiscipleshipCentral = 'pemuridan_pusat';
-    case Steward = 'pelayan';
 
-    public static function fromStoredValue(string $value): self
+    public static function tryFromStoredValue(string $value): ?self
     {
         return match (strtolower(trim($value))) {
             'developer' => self::Developer,
             'pemuridan_pusat', 'central_discipleship_readonly' => self::DiscipleshipCentral,
-            'pelayan', 'worship_only' => self::Steward,
             'pemuridan_cabang', 'discipleship_branch', 'branch' => self::DiscipleshipBranch,
-            default => self::DiscipleshipBranch,
+            default => null,
         };
+    }
+
+    public static function fromStoredValue(string $value): self
+    {
+        return self::tryFromStoredValue($value) ?? self::DiscipleshipBranch;
     }
 
     public function label(): string
@@ -26,7 +29,6 @@ enum UserAccessRole: string
             self::Developer => 'Developer',
             self::DiscipleshipBranch => 'Pemuridan Cabang',
             self::DiscipleshipCentral => 'Pusat Pemuridan',
-            self::Steward => 'Pelayan',
         };
     }
 
@@ -38,10 +40,5 @@ enum UserAccessRole: string
     public function canAccessDiscipleship(): bool
     {
         return in_array($this, [self::Developer, self::DiscipleshipBranch, self::DiscipleshipCentral], true);
-    }
-
-    public function canAccessStewardship(): bool
-    {
-        return in_array($this, [self::Developer, self::Steward], true);
     }
 }

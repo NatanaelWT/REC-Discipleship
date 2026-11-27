@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Enums\UserAccessRole;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +17,10 @@ class AuthCredentialService
         }
 
         if (! (bool) ($user->is_active ?? true)) {
+            return null;
+        }
+
+        if (UserAccessRole::tryFromStoredValue((string) ($user->access_scope ?? '')) === null) {
             return null;
         }
 

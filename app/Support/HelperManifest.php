@@ -12,19 +12,19 @@ class HelperManifest
         'central_readonly_page_map', 'central_recap_branch_label', 'central_recap_branch_options',
         'central_recap_selected_branch', 'client_ip_address', 'current_auth_access_scope',
         'current_jakarta_time_label', 'current_username', 'current_user_branch', 'current_user_branch_id',
-        'current_user_can_access_worship', 'developer_debug_banner_enabled', 'discipleship_action_map',
+        'developer_debug_banner_enabled', 'discipleship_action_map',
         'discipleship_page_map', 'format_datetime_id',
         'format_indo_date', 'format_indo_month', 'format_lock_wait_label', 'format_short_indo_date', 'format_short_indo_weekday_date',
         'h', 'is_central_discipleship_readonly_session', 'is_developer_access_mode', 'is_developer_experiment_branch',
         'is_developer_session',
         'is_discipleship_branch_scope', 'is_effective_central_discipleship_readonly', 'is_logged_in',
-        'is_same_origin_url', 'is_superuser_session', 'is_valid_post_origin', 'is_worship_action',
-        'is_worship_only_scope', 'is_worship_page', 'normalize_auth_access_scope', 'normalize_central_recap_branch',
+        'is_same_origin_url', 'is_superuser_session', 'is_valid_post_origin',
+        'normalize_auth_access_scope', 'normalize_central_recap_branch',
         'normalize_public_branch_code', 'normalize_user_branch', 'normalize_whatsapp_digits', 'normalize_ymd_date',
         'now_iso', 'parse_bool_value', 'public_branch_label', 'public_dg_branch_options', 'request_host_name',
         'restricted_branch_action_map', 'restricted_branch_page_map', 'restricted_secure_upload_prefixes',
         'secure_upload_url', 'today_date', 'user_branch_label',
-        'view_rendering', 'worship_action_map', 'worship_only_action_map', 'worship_only_page_map', 'worship_page_map',
+        'view_rendering',
         'developer_access_original_username', 'developer_access_target_username',
     ];
 
@@ -76,25 +76,12 @@ class HelperManifest
         'public_member_feedback_questions', 'normalize_public_member_feedback_session',
     ];
 
-    private const WORSHIP = [
-        'build_worship_penatalayan_schedule', 'default_worship_penatalayan_title', 'is_sunday_date',
-        'normalize_month_value', 'normalize_worship_penatalayan_rows', 'worship_penatalayan_default_roles', 'worship_penatalayan_font_path',
-        'worship_penatalayan_historical_service_names', 'worship_penatalayan_png_draw_text',
-        'worship_penatalayan_png_text_box', 'worship_penatalayan_png_text_layout', 'worship_penatalayan_png_wrap_lines',
-        'worship_penatalayan_service_counts', 'worship_penatalayan_service_names', 'worship_penatalayan_svg_wrap_lines',
-        'worship_penatalayan_training_date', 'worship_penatalayan_training_field_value',
-        'worship_penatalayan_training_label', 'worship_penatalayan_week_dates',
-    ];
-
     /** @return array<int, string> */
     public static function forPath(string $path): array
     {
         $groups = [self::CORE];
         if (str_starts_with($path, 'pemuridan')) {
             $groups[] = self::DISCIPLESHIP;
-            $groups[] = self::FILES;
-        } elseif (str_starts_with($path, 'ibadah')) {
-            $groups[] = self::WORSHIP;
             $groups[] = self::FILES;
         } elseif (str_starts_with($path, 'publik/jurnal-dg') || str_starts_with($path, 'publik/umpan-balik-anggota')) {
             $groups[] = self::PUBLIC_PORTAL;
@@ -115,6 +102,6 @@ class HelperManifest
     /** @return array<int, string> */
     public static function all(): array
     {
-        return array_values(array_unique(array_merge(self::CORE, self::FILES, self::DISCIPLESHIP, self::PUBLIC_PORTAL, self::WORSHIP)));
+        return array_values(array_unique(array_merge(self::CORE, self::FILES, self::DISCIPLESHIP, self::PUBLIC_PORTAL)));
     }
 }

@@ -84,8 +84,6 @@ class DeveloperAccessTest extends TestCase
         RuntimeBootstrap::load();
 
         $this->assertTrue(branch_can_access_page(current_user_branch(), 'discipleship_dashboard'));
-        $this->assertTrue(branch_can_access_page(current_user_branch(), 'worship_penatalayan'));
-        $this->assertTrue(branch_can_use_action(current_user_branch(), 'save_worship_penatalayan'));
         $this->assertFalse(branch_can_use_action(current_user_branch(), 'save_person'));
         $this->assertTrue(is_effective_central_discipleship_readonly());
 
@@ -145,14 +143,14 @@ class DeveloperAccessTest extends TestCase
 
         $managedUserId = (int) DB::table('users')->where('username', 'managed_user')->value('id');
         $this->post('/developer/users/'.$managedUserId, [
-            'access_scope' => 'pelayan',
+            'access_scope' => 'pemuridan_pusat',
             'is_active' => '0',
         ])->assertRedirect('/developer/users?status=updated&user='.$managedUserId);
 
         $this->assertDatabaseHas('users', [
             'username' => 'managed_user',
             'branch_id' => null,
-            'access_scope' => 'pelayan',
+            'access_scope' => 'pemuridan_pusat',
             'is_active' => false,
         ]);
 
@@ -236,7 +234,7 @@ class DeveloperAccessTest extends TestCase
             ->assertSee('Role')
             ->assertSee('value="pemuridan_cabang"', false)
             ->assertSee('value="pemuridan_pusat"', false)
-            ->assertSee('value="pelayan"', false)
+            ->assertDontSee('value="pelayan"', false)
             ->assertSee('Tanpa cabang')
             ->assertSee('branch_user')
             ->assertSee('<details class="developer-user-item" data-developer-user', false)
@@ -491,21 +489,6 @@ class DeveloperAccessTest extends TestCase
             ->assertDontSee('Material Audit')
             ->assertDontSee('Public storage')
             ->assertDontSee('Path target');
-    }
-
-    public function test_steward_has_no_branch_and_cannot_access_discipleship_or_developer(): void
-    {
-        $this->createCoreTables();
-        $this->seedUser('keziaae', 'pelayan', ['branch_id' => null]);
-        $this->loginAs('keziaae');
-        RuntimeBootstrap::load();
-
-        $this->assertSame('', current_user_branch());
-        $this->assertTrue(current_user_can_access_worship());
-        $this->assertFalse(branch_can_access_page('', 'discipleship_dashboard'));
-        $this->assertTrue(branch_can_access_page('', 'worship_penatalayan'));
-        $this->get('/pemuridan/dashboard')->assertRedirect('/ibadah/penatalayan?error=access_denied');
-        $this->get('/developer')->assertRedirect('/ibadah/penatalayan?error=access_denied');
     }
 
     public function test_discipleship_branch_role_requires_a_branch(): void

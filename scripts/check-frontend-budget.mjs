@@ -7,7 +7,7 @@ const root = process.cwd();
 const buildDirectory = path.join(root, 'public/build');
 const manifest = JSON.parse(await readFile(path.join(buildDirectory, 'manifest.json'), 'utf8'));
 const requiredEntries = ['resources/css/generated/core.css', 'resources/js/app.js'];
-const domainEntries = ['public', 'discipleship', 'developer', 'worship']
+const domainEntries = ['public', 'discipleship', 'developer']
     .map((domain) => `resources/css/generated/${domain}.css`);
 for (const entry of domainEntries) {
     if (!manifest[entry]?.isEntry) throw new Error(`Route CSS is not an independent entry: ${entry}`);

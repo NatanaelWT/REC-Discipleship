@@ -27,7 +27,7 @@ class DeveloperUserController extends Controller
             'settings' => ['church_name' => app_church_name()],
             'currentPage' => 'developer_users',
             'users' => User::query()
-                ->where('access_scope', '!=', 'developer')
+                ->whereNotIn('access_scope', ['developer', 'pelayan', 'worship_only'])
                 ->orderBy('username')
                 ->get(),
             'branchOptions' => $branches->options(),

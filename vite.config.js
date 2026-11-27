@@ -10,7 +10,6 @@ export default defineConfig({
                 'resources/css/generated/public.css',
                 'resources/css/generated/discipleship.css',
                 'resources/css/generated/developer.css',
-                'resources/css/generated/worship.css',
                 'resources/js/app.js',
             ],
             refresh: true,

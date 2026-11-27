@@ -29,8 +29,6 @@ use App\Http\Controllers\PublicPortal\MaterialPreviewController as PublicMateria
 use App\Http\Controllers\PublicPortal\MemberFeedbackJournalController as PublicMemberFeedbackJournalController;
 use App\Http\Controllers\Settings\SettingsController;
 use App\Http\Controllers\SystemRouteController;
-use App\Http\Controllers\Worship\ServiceScheduleController as WorshipServiceScheduleController;
-use App\Http\Controllers\Worship\ServiceScheduleImageController as WorshipServiceScheduleImageController;
 use App\Http\Middleware\WrapUnsafeRequestInTransaction;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
@@ -166,15 +164,6 @@ Route::middleware('rec.maintenance')->group(function (): void {
         Route::get('/pertanyaan-sulit', [DiscipleshipDifficultQuestionController::class, 'index'])->middleware('rec.page:difficult_questions_admin')->name('difficult-questions');
         Route::post('/pertanyaan-sulit', [DiscipleshipDifficultQuestionController::class, 'answerFromForm'])->middleware('rec.page:difficult_questions_admin')->name('difficult-questions.answer-form');
         Route::post('/pertanyaan-sulit/{difficultQuestion}/jawaban', [DiscipleshipDifficultQuestionController::class, 'answer'])->middleware('rec.page:difficult_questions_admin')->name('difficult-questions.answer');
-    });
-
-    Route::prefix('ibadah')->name('worship.')->middleware('rec.page:worship_penatalayan')->group(function (): void {
-        Route::get('/penatalayan', [WorshipServiceScheduleController::class, 'index'])->name('penatalayan');
-        Route::post('/penatalayan', [WorshipServiceScheduleController::class, 'store'])->name('penatalayan.store');
-        Route::get('/penatalayan/gambar', [WorshipServiceScheduleImageController::class, 'download'])->name('penatalayan.image');
-        Route::delete('/penatalayan/{month}', [WorshipServiceScheduleController::class, 'destroy'])
-            ->where('month', '[0-9]{4}-[0-9]{2}')
-            ->name('penatalayan.destroy');
     });
 
     Route::get('/file-aman', [SecureFileController::class, 'show'])
