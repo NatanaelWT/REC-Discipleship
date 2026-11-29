@@ -120,6 +120,27 @@ class AuthLoginTest extends TestCase
         ]);
     }
 
+    public function test_rate_limit_for_one_username_does_not_lock_other_user_on_same_ip(): void
+    {
+        $this->createAuthTables();
+        $this->seedUser(['username' => 'locked_user']);
+        $this->seedUser(['username' => 'other_user']);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', [
+                'username' => 'locked_user',
+                'password' => 'wrong-password',
+            ]);
+        }
+
+        $this->post('/login', [
+            'username' => 'other_user',
+            'password' => 'secret-test',
+        ])->assertRedirect('/pemuridan/dashboard');
+
+        $this->assertAuthenticatedAs(User::query()->where('username', 'other_user')->firstOrFail());
+    }
+
     private function createAuthTables(): void
     {
         Schema::dropIfExists('percobaan_login');

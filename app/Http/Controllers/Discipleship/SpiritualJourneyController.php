@@ -40,7 +40,7 @@ class SpiritualJourneyController extends Controller
             'activeTab' => 'spiritual',
             'currentPage' => 'spiritual_journey',
             'panelView' => 'discipleship.spiritual-journey.index',
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -118,14 +118,4 @@ class SpiritualJourneyController extends Controller
         return redirect()->route('discipleship.spiritual-journey', ['saved' => 1]);
     }
 
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id') && ! $request->query->has('rekap_cabang')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
-    }
 }

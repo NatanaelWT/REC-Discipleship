@@ -35,7 +35,7 @@ class MeetingReportRecapController extends Controller
             'activeTab' => 'meeting',
             'currentPage' => 'dg_reports_recap',
             'panelView' => 'discipleship.meeting-reports.recap',
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -44,14 +44,4 @@ class MeetingReportRecapController extends Controller
         return $exporter->export($request);
     }
 
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id') && ! $request->query->has('rekap_cabang')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
-    }
 }

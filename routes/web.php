@@ -70,20 +70,28 @@ Route::middleware('rec.maintenance')->group(function (): void {
     Route::prefix('publik')->name('public.')->group(function (): void {
         Route::get('/jurnal-dg', [PublicDgReportBranchController::class, 'index'])->name('dg.branch');
         Route::get('/jurnal-dg/laporan', [PublicDgMeetingReportController::class, 'redirectToBranchReport'])->name('dg.report.redirect');
-        Route::post('/jurnal-dg/laporan', [PublicDgMeetingReportController::class, 'store'])->name('dg.report.redirect-store');
+        Route::post('/jurnal-dg/laporan', [PublicDgMeetingReportController::class, 'store'])
+            ->middleware('throttle:15,1')
+            ->name('dg.report.redirect-store');
         Route::get('/jurnal-dg/{branch}/laporan', [PublicDgMeetingReportController::class, 'create'])
             ->where('branch', '[A-Za-z0-9_-]+')
             ->name('dg.report');
         Route::post('/jurnal-dg/{branch}/laporan', [PublicDgMeetingReportController::class, 'store'])
             ->where('branch', '[A-Za-z0-9_-]+')
+            ->middleware('throttle:15,1')
             ->name('dg.report.store');
         Route::get('/umpan-balik-anggota', [PublicMemberFeedbackJournalController::class, 'selectBranch'])->name('member-feedback.branch');
         Route::get('/umpan-balik-anggota/form', [PublicMemberFeedbackJournalController::class, 'create'])->name('member-feedback.form');
-        Route::post('/umpan-balik-anggota/form', [PublicMemberFeedbackJournalController::class, 'store'])->name('member-feedback.store');
+        Route::post('/umpan-balik-anggota/form', [PublicMemberFeedbackJournalController::class, 'store'])
+            ->middleware('throttle:15,1')
+            ->name('member-feedback.store');
         Route::get('/pertanyaan-sulit/kirim', [PublicDifficultQuestionController::class, 'create'])->name('difficult-question.submit');
-        Route::post('/pertanyaan-sulit/kirim', [PublicDifficultQuestionController::class, 'store'])->name('difficult-question.store');
+        Route::post('/pertanyaan-sulit/kirim', [PublicDifficultQuestionController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('difficult-question.store');
         Route::get('/pertanyaan-sulit/jawaban', [PublicDifficultAnswerController::class, 'show'])->name('difficult-question.answer');
         Route::post('/pertanyaan-sulit/jawaban', [PublicDifficultAnswerController::class, 'lookup'])
+            ->middleware('throttle:15,1')
             ->withoutMiddleware(WrapUnsafeRequestInTransaction::class)
             ->name('difficult-question.lookup');
         Route::get('/menu-kosong', [PublicHomeController::class, 'emptyMenu'])->name('menu-empty');

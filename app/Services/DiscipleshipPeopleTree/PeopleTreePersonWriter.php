@@ -2,6 +2,7 @@
 
 namespace App\Services\DiscipleshipPeopleTree;
 
+use App\Models\DgManualCompletion;
 use App\Models\DiscipleshipGroup;
 use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
@@ -256,7 +257,7 @@ class PeopleTreePersonWriter
             return true;
         }
 
-        if (Schema::hasTable('dg_manual') && DB::table('dg_manual')
+        if (Schema::hasTable('dg_manual') && DgManualCompletion::query()
             ->where('branch_id', $branchId)
             ->where('person_id', $personId)
             ->exists()) {

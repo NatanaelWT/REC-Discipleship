@@ -55,6 +55,30 @@ abstract class MskParticipantWriteRequest extends FormRequest
     }
 
     /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function payloadValidationError(array $payload): ?string
+    {
+        if (($payload['full_name'] ?? '') === '') {
+            return 'missing_msk_name';
+        }
+
+        if (($payload['batch_month_input'] ?? '') === '' || ($payload['batch_month'] ?? '') === '') {
+            return 'invalid_msk_batch_month';
+        }
+
+        if (($payload['birth_date_input'] ?? '') !== '' && ($payload['birth_date'] ?? '') === '') {
+            return 'invalid_msk_birth_date';
+        }
+
+        if (($payload['email'] ?? '') !== '' && filter_var($payload['email'], FILTER_VALIDATE_EMAIL) === false) {
+            return 'invalid_msk_email';
+        }
+
+        return null;
+    }
+
+    /**
      * @return array<int, string>
      */
     private function normalizedPhotoPaths(mixed $value): array

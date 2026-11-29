@@ -33,7 +33,7 @@ class MemberFeedbackRecapController extends Controller
             'activeTab' => 'feedback',
             'currentPage' => 'member_feedback_recap',
             'panelView' => 'discipleship.member-feedback.panel',
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -42,14 +42,4 @@ class MemberFeedbackRecapController extends Controller
         return $exporter->export($request);
     }
 
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id') && ! $request->query->has('rekap_cabang')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
-    }
 }

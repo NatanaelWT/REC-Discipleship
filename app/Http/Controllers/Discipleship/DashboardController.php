@@ -42,7 +42,7 @@ class DashboardController extends Controller
             'currentPage' => 'discipleship_dashboard',
             'panelView' => 'discipleship.dashboard.index',
             'selectedBranchLabel' => $scope->selectedLabel(),
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -94,14 +94,4 @@ class DashboardController extends Controller
         return null;
     }
 
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
-    }
 }

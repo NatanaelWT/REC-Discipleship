@@ -6,29 +6,28 @@ use App\Models\DiscipleshipGroup;
 use App\Models\DiscipleshipGroupPerson;
 use App\Models\DiscipleshipMeetingReport;
 use App\Models\Person;
+use App\Services\Discipleship\CurrentDiscipleshipScope;
 use App\Services\Discipleship\DiscipleshipReadCache;
 use DateTimeInterface;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class DgMeetingReportRecapPageData
 {
-    public function __construct(private readonly DiscipleshipReadCache $cache) {}
+    public function __construct(
+        private readonly DiscipleshipReadCache $cache,
+        private readonly CurrentDiscipleshipScope $scope,
+    ) {}
 
     /**
      * @return array<string, mixed>
      */
     public function forCurrentContext(Request $request): array
     {
-        $centralReadOnly = is_effective_central_discipleship_readonly();
-        $selectedBranch = $centralReadOnly
-            ? normalize_central_recap_branch(central_recap_selected_branch())
-            : normalize_user_branch(current_user_branch());
-
-        $branchCodes = $this->branchCodes($selectedBranch, $centralReadOnly);
-        $data = $this->cache->remember('meeting-report-recap', [...$branchCodes, $centralReadOnly ? 'central' : 'branch'], function () use ($branchCodes, $centralReadOnly): array {
-            $branchLabels = $this->branchLabels();
+        $centralReadOnly = $this->scope->isReadOnly();
+        $branchCodes = $this->scope->branchSlugs();
+        $branchLabels = $this->scope->branchLabelsBySlug();
+        $data = $this->cache->remember('meeting-report-recap', [...$branchCodes, $centralReadOnly ? 'central' : 'branch'], function () use ($branchCodes, $centralReadOnly, $branchLabels): array {
             [$leadershipsByGroup, $membershipsByGroup] = $this->groupPeopleByGroup($branchCodes);
             $people = $this->people($branchCodes, $centralReadOnly, $branchLabels, $this->personIdsFromGroupPeople($leadershipsByGroup, $membershipsByGroup));
 
@@ -42,40 +41,6 @@ class DgMeetingReportRecapPageData
         $data['settings'] = ['church_name' => app_church_name()];
 
         return $data;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function branchCodes(string $selectedBranch, bool $centralReadOnly): array
-    {
-        if ($centralReadOnly && $selectedBranch === 'all') {
-            return array_values(array_filter(array_map(
-                static fn (array $option): string => normalize_public_branch_code((string) ($option['code'] ?? '')),
-                public_dg_branch_options(),
-            ), static fn (string $branchCode): bool => $branchCode !== ''));
-        }
-
-        return [$selectedBranch];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function branchLabels(): array
-    {
-        $labels = [];
-        foreach (central_recap_branch_options() as $option) {
-            $branchCode = normalize_user_branch((string) ($option['code'] ?? ''));
-            if ($branchCode === '') {
-                continue;
-            }
-
-            $label = trim((string) ($option['label'] ?? strtoupper($branchCode)));
-            $labels[$branchCode] = $label !== '' ? $label : strtoupper($branchCode);
-        }
-
-        return $labels;
     }
 
     /**

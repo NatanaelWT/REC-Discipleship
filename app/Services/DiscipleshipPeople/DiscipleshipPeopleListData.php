@@ -2,6 +2,7 @@
 
 namespace App\Services\DiscipleshipPeople;
 
+use App\Models\DgManualCompletion;
 use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
 use App\Services\Discipleship\CurrentDiscipleshipScope;
@@ -356,26 +357,7 @@ class DiscipleshipPeopleListData
 
     private function manualGroupPeople(array $personIds)
     {
-        return DB::table('dg_manual')
-            ->whereIn('branch_id', $this->scope->branchIds())
-            ->whereIn('person_id', $personIds)
-            ->orderBy('id')
-            ->get()
-            ->map(static function (object $row): DiscipleshipGroupPerson {
-                $model = new DiscipleshipGroupPerson;
-                $model->forceFill([
-                    'id' => -1 * (int) $row->id,
-                    'person_id' => (int) $row->person_id,
-                    'role' => 'member',
-                    'stage' => normalize_dg_progress_value((string) $row->stage),
-                    'status' => 'completed',
-                    'started_on' => $row->completed_on,
-                    'ended_on' => $row->completed_on,
-                    'end_reason' => 'manual_completion',
-                ]);
-
-                return $model;
-            });
+        return DgManualCompletion::syntheticMembershipsForPeople($this->scope->branchIds(), $personIds);
     }
 
     private function search(Request $request): string

@@ -2,6 +2,7 @@
 
 namespace App\Services\DiscipleshipPeopleTree;
 
+use App\Services\Discipleship\CurrentDiscipleshipScope;
 use App\Services\Discipleship\DiscipleshipReadCache;
 use Illuminate\Http\Request;
 
@@ -10,6 +11,7 @@ class PeopleTreePageData
     public function __construct(
         private readonly PeopleTreeModelStore $modelStore,
         private readonly DiscipleshipReadCache $cache,
+        private readonly CurrentDiscipleshipScope $scope,
     ) {}
 
     /**
@@ -17,12 +19,11 @@ class PeopleTreePageData
      */
     public function forCurrentContext(Request $request): array
     {
-        $centralReadOnly = is_effective_central_discipleship_readonly();
-        $selectedBranch = $centralReadOnly
-            ? normalize_central_recap_branch(central_recap_selected_branch())
-            : normalize_user_branch(current_user_branch());
+        $centralReadOnly = $this->scope->isReadOnly();
+        $selectedBranch = $this->scope->selectedSlug();
+        $branchCodes = $this->scope->branchSlugs();
+        $selectedBranchId = $this->scope->selectedBranchId();
 
-        $branchCodes = $this->modelStore->branchCodesForSelection($selectedBranch, $centralReadOnly);
         $data = $this->cache->remember('people-tree', [...$branchCodes, $centralReadOnly ? 'central' : 'branch'], function () use ($branchCodes, $centralReadOnly, $selectedBranch): array {
             $members = [];
             // Only the compact candidate rows needed by the add-member form belong
@@ -33,7 +34,7 @@ class PeopleTreePageData
                 : $this->modelStore->completedParticipantCandidatesForBranches($branchCodes);
             $discipleshipV2Model = $this->modelStore->modelForContext($branchCodes, $centralReadOnly);
             $people = $this->modelStore->peopleForModel($discipleshipV2Model, $members, $mskClasses, $centralReadOnly);
-            $currentBranchCode = normalize_user_branch(current_user_branch());
+            $currentBranchCode = $selectedBranch !== 'all' ? $selectedBranch : normalize_user_branch(current_user_branch());
 
             return [
                 'page' => 'people_tree',
@@ -45,7 +46,7 @@ class PeopleTreePageData
                 'leaderCandidates' => $centralReadOnly ? [] : $this->modelStore->leaderCandidatesForBranch($currentBranchCode),
                 'groups' => $this->modelStore->groupsForModel($discipleshipV2Model, $people, $centralReadOnly),
                 'discipleshipV2Enabled' => true,
-                'discipleshipV2Branch' => normalize_user_branch(current_user_branch()),
+                'discipleshipV2Branch' => $currentBranchCode,
                 'discipleshipV2Model' => $discipleshipV2Model,
                 'progressOptions' => ['DG 1', 'DG 2', 'DG 3'],
                 'rootLeaderName' => 'Injil',
@@ -53,8 +54,8 @@ class PeopleTreePageData
             ];
         });
         $data['settings'] = ['church_name' => app_church_name()];
-        $branchRouteParams = current_user_branch_id() !== null
-            ? ['branch_id' => current_user_branch_id()]
+        $branchRouteParams = $selectedBranchId !== null
+            ? ['branch_id' => $selectedBranchId]
             : [];
         $data['peopleTreeUrls'] = [
             'save_person' => route('discipleship.tree.people.save', $branchRouteParams),

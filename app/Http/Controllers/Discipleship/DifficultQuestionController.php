@@ -34,7 +34,7 @@ class DifficultQuestionController extends Controller
             'activeTab' => 'questions',
             'currentPage' => 'difficult_questions_admin',
             'panelView' => 'discipleship.difficult-questions.panel',
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -84,14 +84,4 @@ class DifficultQuestionController extends Controller
         ])->save();
     }
 
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id') && ! $request->query->has('rekap_cabang')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
-    }
 }

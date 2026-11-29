@@ -2,12 +2,12 @@
 
 namespace App\Services\MskParticipants;
 
+use App\Models\DgManualCompletion;
 use App\Models\DiscipleshipGroup;
 use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
 use App\Support\DiscipleshipPersonProfile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 class MskParticipantHistoryData
 {
@@ -457,29 +457,6 @@ class MskParticipantHistoryData
     /** @param array<int, int> $personIds */
     private function manualLinks(array $personIds, array $branchIds): Collection
     {
-        return DB::table('dg_manual')
-            ->whereIn('branch_id', $branchIds)
-            ->whereIn('person_id', $personIds)
-            ->orderBy('id')
-            ->get()
-            ->map(static function (object $row): DiscipleshipGroupPerson {
-                $model = new DiscipleshipGroupPerson;
-                $model->forceFill([
-                    'id' => -1 * (int) $row->id,
-                    'discipleship_group_id' => null,
-                    'person_id' => (int) $row->person_id,
-                    'role' => 'member',
-                    'stage' => normalize_dg_progress_value((string) $row->stage),
-                    'status' => 'completed',
-                    'started_on' => $row->completed_on,
-                    'ended_on' => $row->completed_on,
-                    'end_reason' => 'manual_completion',
-                    'created_at' => $row->created_at,
-                    'updated_at' => $row->updated_at,
-                    'source' => 'manual',
-                ]);
-
-                return $model;
-            });
+        return DgManualCompletion::syntheticMembershipsForPeople($branchIds, $personIds);
     }
 }

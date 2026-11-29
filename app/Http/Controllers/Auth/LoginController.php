@@ -40,8 +40,9 @@ class LoginController extends Controller
         SessionAuthenticator $sessions,
     ): RedirectResponse {
         $ip = function_exists('client_ip_address') ? client_ip_address() : (string) ($request->ip() ?? 'unknown');
+        $username = strtolower(trim((string) $request->input('username', '')));
         $now = CarbonImmutable::now(config('app.timezone', 'Asia/Jakarta'));
-        $waitSeconds = $limiter->waitSeconds($ip, $now);
+        $waitSeconds = $limiter->waitSeconds($ip, $now, $username);
         if ($waitSeconds > 0) {
             return redirect()->route('auth.login', ['error' => 'locked', 'wait' => $waitSeconds]);
         }
@@ -56,19 +57,19 @@ class LoginController extends Controller
                 app_maintenance_mode_enabled()
                 && UserAccessRole::fromStoredValue((string) $user->access_scope) !== UserAccessRole::Developer
             ) {
-                $limiter->clear($ip);
+                $limiter->clear($ip, $username);
 
                 return redirect()->route('auth.login', ['maintenance' => 1]);
             }
 
-            $limiter->clear($ip);
+            $limiter->clear($ip, $username);
             $credentials->updateLastLogin($user, $now);
             $sessions->login($request, $user);
 
             return redirect(AppPageRouteMap::pageUrl(app(CurrentUserContext::class)->homePage()));
         }
 
-        $waitSeconds = $limiter->registerFailure($ip, $now);
+        $waitSeconds = $limiter->registerFailure($ip, $now, $username);
         if ($waitSeconds > 0) {
             return redirect()->route('auth.login', ['error' => 'locked', 'wait' => $waitSeconds]);
         }

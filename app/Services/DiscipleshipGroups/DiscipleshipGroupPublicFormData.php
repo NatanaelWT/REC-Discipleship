@@ -3,6 +3,7 @@
 namespace App\Services\DiscipleshipGroups;
 
 use App\Models\DiscipleshipGroup;
+use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
 
 class DiscipleshipGroupPublicFormData
@@ -13,63 +14,29 @@ class DiscipleshipGroupPublicFormData
     public function forBranch(string $branchCode): array
     {
         $branchCode = normalize_public_branch_code($branchCode);
-        if ($branchCode === '') {
+        $branchId = $branchCode !== '' ? branch_id_from_slug($branchCode) : null;
+        if ($branchCode === '' || $branchId === null) {
             return ['leaders' => [], 'groups' => [], 'group_map' => []];
         }
 
         $groupsById = [];
         $leadersById = [];
 
-        DiscipleshipGroup::query()
-            ->with([
-                'leaderships.person',
-                'memberships.person',
-            ])
-            ->where('branch_id', branch_id_from_slug($branchCode))
-            ->where('status', 'active')
+        $this->activeGroupsQuery($branchId)
             ->orderBy('stage')
             ->orderBy('id')
             ->get()
             ->each(function (DiscipleshipGroup $group) use ($branchCode, &$groupsById, &$leadersById): void {
-                $groupId = (int) $group->getKey();
-
-                $leader = $this->leaderForGroup($group);
-                if ($leader === null) {
+                $row = $this->formatGroupRow($group, $branchCode);
+                if ($row === null) {
                     return;
                 }
 
-                $leaderId = (int) $leader->getKey();
-                $leaderName = trim((string) $leader->full_name);
-                $leaderBranchCode = normalize_public_branch_code((string) $leader->branch_code);
-                if ($leaderBranchCode !== '' && $leaderBranchCode !== $branchCode) {
-                    $leaderName = append_branch_suffix($leaderName, public_branch_label($leaderBranchCode));
-                }
-                if ($leaderId < 1 || $leaderName === '') {
-                    return;
-                }
-
-                $leadersById[$leaderId] ??= [
-                    'id' => $leaderId,
-                    'name' => $leaderName,
+                $leadersById[$row['leader_id']] ??= [
+                    'id' => $row['leader_id'],
+                    'name' => $row['leader_name'],
                 ];
-
-                $members = $this->memberRows($group);
-                $progress = discipleship_group_stage_value($group) ?: 'DG 1';
-                $groupLabel = discipleship_group_display_label([
-                    'progress' => $progress,
-                    'leader_name' => $leaderName,
-                ]);
-
-                $groupsById[$groupId] = [
-                    'id' => $groupId,
-                    'leader_id' => $leaderId,
-                    'leader_name' => $leaderName,
-                    'name' => $groupLabel,
-                    'label' => $groupLabel,
-                    'stage' => $progress,
-                    'progress' => $progress,
-                    'members' => $members,
-                ];
+                $groupsById[$row['id']] = $row;
             });
 
         $leaders = array_values($leadersById);
@@ -102,6 +69,140 @@ class DiscipleshipGroupPublicFormData
             'leaders' => $leaders,
             'groups' => $groups,
             'group_map' => $groupMap,
+        ];
+    }
+
+    public function branchHasActiveGroup(string $branchCode): bool
+    {
+        $branchCode = normalize_public_branch_code($branchCode);
+        $branchId = $branchCode !== '' ? branch_id_from_slug($branchCode) : null;
+        if ($branchId === null) {
+            return false;
+        }
+
+        return DiscipleshipGroup::query()
+            ->where('branch_id', $branchId)
+            ->where('status', 'active')
+            ->whereExists(static function ($query) use ($branchId): void {
+                $query->selectRaw('1')
+                    ->from('keanggotaan_kelompok_dg as gp')
+                    ->join('orang as p', 'p.id', '=', 'gp.person_id')
+                    ->whereColumn('gp.discipleship_group_id', 'kelompok_dg.id')
+                    ->where('gp.branch_id', $branchId)
+                    ->where('gp.role', '!=', 'member')
+                    ->where('gp.status', 'active')
+                    ->whereRaw("TRIM(COALESCE(p.full_name, '')) <> ''");
+            })
+            ->exists();
+    }
+
+    public function branchHasActiveLeader(string $branchCode, int $leaderId): bool
+    {
+        if ($leaderId < 1) {
+            return false;
+        }
+
+        $branchCode = normalize_public_branch_code($branchCode);
+        $branchId = $branchCode !== '' ? branch_id_from_slug($branchCode) : null;
+        if ($branchId === null) {
+            return false;
+        }
+
+        return DiscipleshipGroupPerson::query()
+            ->from('keanggotaan_kelompok_dg as gp')
+            ->join('kelompok_dg as g', 'g.id', '=', 'gp.discipleship_group_id')
+            ->join('orang as p', 'p.id', '=', 'gp.person_id')
+            ->where('gp.branch_id', $branchId)
+            ->where('g.branch_id', $branchId)
+            ->where('g.status', 'active')
+            ->where('gp.person_id', $leaderId)
+            ->where('gp.role', '!=', 'member')
+            ->where('gp.status', 'active')
+            ->whereRaw("TRIM(COALESCE(p.full_name, '')) <> ''")
+            ->exists();
+    }
+
+    /**
+     * Load only the single active group needed to validate a public submission.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function groupForBranch(string $branchCode, int $groupId): ?array
+    {
+        if ($groupId < 1) {
+            return null;
+        }
+
+        $branchCode = normalize_public_branch_code($branchCode);
+        $branchId = $branchCode !== '' ? branch_id_from_slug($branchCode) : null;
+        if ($branchCode === '' || $branchId === null) {
+            return null;
+        }
+
+        $group = $this->activeGroupsQuery($branchId)
+            ->whereKey($groupId)
+            ->first();
+
+        return $group instanceof DiscipleshipGroup
+            ? $this->formatGroupRow($group, $branchCode)
+            : null;
+    }
+
+    private function activeGroupsQuery(int $branchId)
+    {
+        return DiscipleshipGroup::query()
+            ->select(['id', 'branch_id', 'status', 'stage'])
+            ->with([
+                'leaderships' => static fn ($query) => $query
+                    ->select(['id', 'discipleship_group_id', 'person_id', 'role', 'status'])
+                    ->where('status', 'active'),
+                'leaderships.person:id,branch_id,full_name',
+                'memberships' => static fn ($query) => $query
+                    ->select(['id', 'discipleship_group_id', 'person_id', 'role', 'status'])
+                    ->where('status', 'active'),
+                'memberships.person:id,branch_id,full_name',
+            ])
+            ->where('branch_id', $branchId)
+            ->where('status', 'active');
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function formatGroupRow(DiscipleshipGroup $group, string $branchCode): ?array
+    {
+        $groupId = (int) $group->getKey();
+        $leader = $this->leaderForGroup($group);
+        if ($leader === null) {
+            return null;
+        }
+
+        $leaderId = (int) $leader->getKey();
+        $leaderName = trim((string) $leader->full_name);
+        $leaderBranchCode = normalize_public_branch_code((string) $leader->branch_code);
+        if ($leaderBranchCode !== '' && $leaderBranchCode !== $branchCode) {
+            $leaderName = append_branch_suffix($leaderName, public_branch_label($leaderBranchCode));
+        }
+        if ($leaderId < 1 || $leaderName === '') {
+            return null;
+        }
+
+        $members = $this->memberRows($group);
+        $progress = discipleship_group_stage_value($group) ?: 'DG 1';
+        $groupLabel = discipleship_group_display_label([
+            'progress' => $progress,
+            'leader_name' => $leaderName,
+        ]);
+
+        return [
+            'id' => $groupId,
+            'leader_id' => $leaderId,
+            'leader_name' => $leaderName,
+            'name' => $groupLabel,
+            'label' => $groupLabel,
+            'stage' => $progress,
+            'progress' => $progress,
+            'members' => $members,
         ];
     }
 

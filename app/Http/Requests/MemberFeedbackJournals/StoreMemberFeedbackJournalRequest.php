@@ -2,9 +2,10 @@
 
 namespace App\Http\Requests\MemberFeedbackJournals;
 
-use App\Services\MemberFeedbackJournals\MemberFeedbackFormData;
+use App\Services\DiscipleshipGroups\DiscipleshipGroupPublicFormData;
 use App\Services\MemberFeedbackJournals\MemberFeedbackQuestionCatalog;
 use App\Services\MemberFeedbackJournals\MemberFeedbackTextNormalizer;
+use App\Services\PublicPortal\PublicBranchResolver;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -63,48 +64,33 @@ class StoreMemberFeedbackJournalRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $branchRaw = trim((string) $this->input('public_cabang', ''));
-            if ($branchRaw === '') {
-                if (is_logged_in()) {
-                    $candidateBranch = current_user_branch();
-                    if (! is_known_public_branch_code($candidateBranch)) {
-                        $validator->errors()->add('public_cabang', 'invalid_branch');
-
-                        return;
-                    }
-                    $this->publicBranch = $candidateBranch;
-                } else {
-                    $validator->errors()->add('public_cabang_missing', 'missing_branch');
-
-                    return;
-                }
-            } elseif (! is_known_public_branch_code($branchRaw)) {
-                $validator->errors()->add('public_cabang', 'invalid_branch');
+            $resolvedBranch = app(PublicBranchResolver::class)->resolve($this);
+            if ($resolvedBranch['error_key'] !== null) {
+                $validator->errors()->add($resolvedBranch['error_key'], (string) $resolvedBranch['error_code']);
 
                 return;
-            } else {
-                $this->publicBranch = normalize_public_branch_code($branchRaw);
             }
+            $this->publicBranch = $resolvedBranch['branch'];
 
             session()->put('public_member_feedback_old.public_cabang', $this->publicBranch);
 
-            $formData = app(MemberFeedbackFormData::class)->forBranch($this->publicBranch);
-            $groupMap = $formData['group_map'];
+            $publicFormData = app(DiscipleshipGroupPublicFormData::class);
             $groupId = (int) $this->input('group_id', 0);
             $respondentPersonId = (int) $this->input('respondent_person_id', 0);
+            $selectedGroup = $groupId > 0 ? $publicFormData->groupForBranch($this->publicBranch, $groupId) : null;
 
-            if (count($groupMap) === 0) {
-                $validator->errors()->add('public_member_feedback_error', 'Belum ada Kelompok DG yang bisa dipilih.');
-            } elseif ($groupId < 1 || ! isset($groupMap[$groupId]) || ! is_array($groupMap[$groupId])) {
-                $validator->errors()->add('public_member_feedback_error', 'Pilih kelompok DG terlebih dahulu.');
-            } else {
-                $this->groupRow = $groupMap[$groupId];
+            if ($selectedGroup !== null) {
+                $this->groupRow = $selectedGroup;
                 $memberMap = $this->groupMemberMap($this->groupRow);
                 if ($respondentPersonId < 1 || ! isset($memberMap[$respondentPersonId])) {
                     $validator->errors()->add('public_member_feedback_error', 'Pilih nama pengisi sesuai anggota kelompok DG.');
                 } else {
                     $this->respondentName = $memberMap[$respondentPersonId];
                 }
+            } elseif (! $publicFormData->branchHasActiveGroup($this->publicBranch)) {
+                $validator->errors()->add('public_member_feedback_error', 'Belum ada Kelompok DG yang bisa dipilih.');
+            } else {
+                $validator->errors()->add('public_member_feedback_error', 'Pilih kelompok DG terlebih dahulu.');
             }
 
             $this->feedbackSession = normalize_public_member_feedback_session($this->input('feedback_session', ''));

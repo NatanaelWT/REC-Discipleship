@@ -45,7 +45,7 @@ class PeopleTreeController extends Controller
             'currentPage' => 'people_tree',
             'panelView' => 'discipleship.people-tree.panel',
             'selectedBranchLabel' => $scope->selectedLabel(),
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -124,14 +124,4 @@ class PeopleTreeController extends Controller
         return $writer->exportDot($request);
     }
 
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
-    }
 }

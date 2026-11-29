@@ -49,7 +49,7 @@ class MskParticipantController extends Controller
             'activeTab' => 'msk',
             'currentPage' => 'msk_classes',
             'panelView' => 'discipleship.msk-participants.index',
-            'tabBranchId' => $this->tabBranchId($request, $scope),
+            'tabBranchId' => $scope->tabBranchId($request),
         ]);
     }
 
@@ -269,20 +269,9 @@ class MskParticipantController extends Controller
             (string) ($payload['return_batch_month'] ?? $payload['batch_month'] ?? ''),
         );
 
-        if ($payload['full_name'] === '') {
-            return redirect()->route('discipleship.msk-classes', $redirectParams + ['error' => 'missing_msk_name']);
-        }
-
-        if (($payload['batch_month_input'] ?? '') === '' || ($payload['batch_month'] ?? '') === '') {
-            return redirect()->route('discipleship.msk-classes', $redirectParams + ['error' => 'invalid_msk_batch_month']);
-        }
-
-        if (($payload['birth_date_input'] ?? '') !== '' && ($payload['birth_date'] ?? '') === '') {
-            return redirect()->route('discipleship.msk-classes', $redirectParams + ['error' => 'invalid_msk_birth_date']);
-        }
-
-        if (($payload['email'] ?? '') !== '' && filter_var($payload['email'], FILTER_VALIDATE_EMAIL) === false) {
-            return redirect()->route('discipleship.msk-classes', $redirectParams + ['error' => 'invalid_msk_email']);
+        $validationError = $request->payloadValidationError($payload);
+        if ($validationError !== null) {
+            return redirect()->route('discipleship.msk-classes', $redirectParams + ['error' => $validationError]);
         }
 
         $result = $writer->save($request);
@@ -339,17 +328,6 @@ class MskParticipantController extends Controller
         $batchMonth = import_normalize_month_strict($batchMonthInput);
 
         return $batchMonth !== '' ? ['batch_month' => $batchMonth] : [];
-    }
-
-    private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null
-    {
-        if (! $request->query->has('branch_id') && ! $request->query->has('rekap_cabang')) {
-            return null;
-        }
-
-        return $scope->includesAllBranches()
-            ? 'all'
-            : $scope->selectedBranchId();
     }
 
     /** @return array<string, int> */

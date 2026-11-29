@@ -12,11 +12,11 @@ class LoginAttemptLimiter
     private const LOCK_SECONDS = 900;
     private const RETENTION_SECONDS = 172800;
 
-    public function waitSeconds(string $ip, CarbonImmutable $now): int
+    public function waitSeconds(string $ip, CarbonImmutable $now, string $username = ''): int
     {
         $this->prune($now);
 
-        $attempt = $this->find($ip);
+        $attempt = $this->find($ip, $username);
         if (! $attempt instanceof LoginAttempt || $attempt->locked_until_at === null) {
             return 0;
         }
@@ -28,16 +28,16 @@ class LoginAttemptLimiter
         return max(0, (int) $now->diffInSeconds($attempt->locked_until_at, false));
     }
 
-    public function clear(string $ip): void
+    public function clear(string $ip, string $username = ''): void
     {
-        LoginAttempt::query()->where('attempt_key', $this->key($ip))->delete();
+        LoginAttempt::query()->where('attempt_key', $this->key($ip, $username))->delete();
     }
 
-    public function registerFailure(string $ip, CarbonImmutable $now): int
+    public function registerFailure(string $ip, CarbonImmutable $now, string $username = ''): int
     {
         $this->prune($now);
 
-        $attempt = $this->find($ip);
+        $attempt = $this->find($ip, $username);
         $count = max(0, (int) ($attempt?->failed_attempt_count ?? 0));
         $windowStartedAt = $attempt?->window_started_at !== null
             ? CarbonImmutable::parse($attempt->window_started_at)
@@ -67,7 +67,7 @@ class LoginAttemptLimiter
         }
 
         LoginAttempt::query()->updateOrCreate(
-            ['attempt_key' => $this->key($ip)],
+            ['attempt_key' => $this->key($ip, $username)],
             [
                 'failed_attempt_count' => $count,
                 'window_started_at' => $windowStartedAt,
@@ -79,9 +79,9 @@ class LoginAttemptLimiter
         return $lockedUntilAt !== null ? max(0, (int) $now->diffInSeconds($lockedUntilAt, false)) : 0;
     }
 
-    private function find(string $ip): ?LoginAttempt
+    private function find(string $ip, string $username = ''): ?LoginAttempt
     {
-        return LoginAttempt::query()->where('attempt_key', $this->key($ip))->first();
+        return LoginAttempt::query()->where('attempt_key', $this->key($ip, $username))->first();
     }
 
     private function prune(CarbonImmutable $now): void
@@ -110,8 +110,11 @@ class LoginAttemptLimiter
             ->delete();
     }
 
-    private function key(string $ip): string
+    private function key(string $ip, string $username = ''): string
     {
-        return hash('sha256', $ip);
+        $normalizedUsername = strtolower(trim($username));
+        $normalizedIp = trim($ip);
+
+        return hash('sha256', $normalizedUsername !== '' ? $normalizedUsername.'|'.$normalizedIp : $normalizedIp);
     }
 }

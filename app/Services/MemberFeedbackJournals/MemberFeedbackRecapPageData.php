@@ -6,6 +6,7 @@ use App\Models\DiscipleshipFeedback;
 use App\Models\DiscipleshipGroup;
 use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
+use App\Services\Discipleship\CurrentDiscipleshipScope;
 use App\Services\Discipleship\DiscipleshipReadCache;
 use App\Support\DiscipleshipPersonProfile;
 use DateTimeInterface;
@@ -22,6 +23,7 @@ class MemberFeedbackRecapPageData
     public function __construct(
         private readonly DiscipleshipReadCache $cache,
         private readonly MemberFeedbackQuestionCatalog $questionCatalog,
+        private readonly CurrentDiscipleshipScope $scope,
     ) {}
 
     /**
@@ -29,47 +31,29 @@ class MemberFeedbackRecapPageData
      */
     public function forCurrentContext(Request $request): array
     {
-        $centralReadOnly = is_effective_central_discipleship_readonly();
-        $selectedBranch = $centralReadOnly
-            ? normalize_central_recap_branch(central_recap_selected_branch())
-            : normalize_user_branch(current_user_branch());
-
-        $branchCodes = $this->branchCodes($selectedBranch, $centralReadOnly);
+        $centralReadOnly = $this->scope->isReadOnly();
+        $branchCodes = $this->scope->branchSlugs();
+        $branchLabels = $this->scope->branchLabelsBySlug();
         $data = $this->cache->remember(
             'member-feedback-recap-v3',
             [...$branchCodes, $centralReadOnly ? 'central' : 'branch'],
-            fn (): array => $this->build($branchCodes, $centralReadOnly),
+            fn (): array => $this->build($branchCodes, $centralReadOnly, $branchLabels),
         );
 
-        $data['show_branch_suffix'] = $centralReadOnly && $selectedBranch === 'all';
+        $data['show_branch_suffix'] = $centralReadOnly && $this->scope->includesAllBranches();
         $data['settings'] = ['church_name' => app_church_name()];
 
         return $data;
     }
 
     /**
-     * @return array<int, string>
-     */
-    private function branchCodes(string $selectedBranch, bool $centralReadOnly): array
-    {
-        if ($centralReadOnly && $selectedBranch === 'all') {
-            return array_values(array_filter(array_map(
-                static fn (array $option): string => normalize_public_branch_code((string) ($option['code'] ?? '')),
-                public_dg_branch_options(),
-            ), static fn (string $branchCode): bool => $branchCode !== ''));
-        }
-
-        return [$selectedBranch];
-    }
-
-    /**
      * @param  array<int, string>  $branchCodes
+     * @param  array<string, string>  $branchLabels
      * @return array<string, mixed>
      */
-    private function build(array $branchCodes, bool $centralReadOnly): array
+    private function build(array $branchCodes, bool $centralReadOnly, array $branchLabels): array
     {
         $branchIds = branch_ids_from_slugs($branchCodes);
-        $branchLabels = $this->branchLabels();
         $questions = $this->questionMeta();
         $sections = $this->sectionMeta();
         $notes = $this->noteMeta($sections);
@@ -325,24 +309,6 @@ class MemberFeedbackRecapPageData
                 'progress' => ['all' => 'Semua Progress', 'dg1' => 'DG 1', 'dg2' => 'DG 2', 'dg3' => 'DG 3'],
             ],
         ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function branchLabels(): array
-    {
-        $labels = [];
-        foreach (central_recap_branch_options() as $option) {
-            $branchCode = normalize_user_branch((string) ($option['code'] ?? ''));
-            if ($branchCode === '') {
-                continue;
-            }
-
-            $labels[$branchCode] = trim((string) ($option['label'] ?? strtoupper($branchCode))) ?: strtoupper($branchCode);
-        }
-
-        return $labels;
     }
 
     /**
