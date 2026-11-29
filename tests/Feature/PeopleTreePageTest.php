@@ -244,7 +244,16 @@ class PeopleTreePageTest extends TestCase
             $people,
         ));
 
-        $store->replaceBranchModel('kutisari', $model);
+        $this->actingAsRecUser();
+        $groupId = (int) DB::table('kelompok_dg')->where('branch_id', 1)->value('id');
+        $leaderId = (int) DB::table('orang')->where('full_name', 'Leader Test')->value('id');
+        $this->post('/pemuridan/pohon/kelompok', [
+            'id' => $groupId,
+            'leader_id' => $leaderId,
+            'progress' => 'DG 1',
+            'notes' => 'Catatan update tanpa sentuh peserta MSK',
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?saved=1');
 
         $this->assertDatabaseHas('orang', [
             'id' => $mskOnlyId,
@@ -1052,66 +1061,235 @@ class PeopleTreePageTest extends TestCase
         $this->assertFalse(Schema::hasTable('relasi_dg'));
     }
 
-    public function test_people_tree_store_maps_temporary_ids_to_numeric_foreign_keys(): void
+    public function test_targeted_people_tree_writes_preserve_existing_membership_ids_and_normalize_names(): void
     {
         $this->createTables();
+        $this->seedPeopleTree();
 
-        app(PeopleTreeModelStore::class)->replaceBranchModel('kutisari', [
-            'discipleship_persons' => [
-                ['id' => 'new_person_leader', 'full_name' => '  LEADER   baru ', 'status' => 'active'],
-                ['id' => 'new_person_member', 'full_name' => 'anggota BARU', 'status' => 'active'],
-            ],
-            'discipleship_groups' => [
-                [
-                    'id' => 'new_group_main',
-                    'status' => 'active',
-                    'stage' => 'DG 1',
-                ],
-            ],
-            'group_memberships' => [
-                [
-                    'id' => 'new_membership_main',
-                    'group_id' => 'new_group_main',
-                    'person_id' => 'new_person_member',
-                    'role' => 'member',
-                    'status' => 'active',
-                ],
-            ],
-            'group_leaderships' => [
-                [
-                    'id' => 'new_leadership_main',
-                    'group_id' => 'new_group_main',
-                    'leader_person_id' => 'new_person_leader',
-                    'role' => 'leader',
-                    'status' => 'active',
-                ],
-            ],
-            'group_multiplications' => [],
-        ]);
+        $groupId = (int) DB::table('kelompok_dg')->orderBy('id')->value('id');
+        $leaderId = (int) DB::table('orang')->where('full_name', 'Leader Test')->value('id');
+        $memberId = (int) DB::table('orang')->where('full_name', 'Anggota Test')->value('id');
+        $originalLeaderLinkId = (int) DB::table('keanggotaan_kelompok_dg')
+            ->where('discipleship_group_id', $groupId)
+            ->where('role', 'leader')
+            ->value('id');
+        $originalMemberLinkId = (int) DB::table('keanggotaan_kelompok_dg')
+            ->where('discipleship_group_id', $groupId)
+            ->where('role', 'member')
+            ->value('id');
 
-        $leaderId = (int) DB::table('orang')->where('full_name', 'Leader Baru')->value('id');
-        $memberId = (int) DB::table('orang')->where('full_name', 'Anggota Baru')->value('id');
-        $groupId = (int) DB::table('kelompok_dg')->value('id');
+        $this->actingAsRecUser();
 
-        $this->assertGreaterThan(0, $leaderId);
-        $this->assertGreaterThan(0, $memberId);
-        $this->assertGreaterThan(0, $groupId);
+        $this->post('/pemuridan/pohon/orang', [
+            'leader_id' => 'virtual_injil',
+            'group_id' => '',
+            'full_name' => '  LEADER   baru ',
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?saved=1');
+
         $this->assertDatabaseHas('orang', [
+            'branch_id' => 1,
             'full_name' => 'Leader Baru',
         ]);
-        $this->assertDatabaseHas('orang', [
-            'full_name' => 'Anggota Baru',
+
+        $this->post('/pemuridan/pohon/kelompok', [
+            'id' => $groupId,
+            'leader_id' => $leaderId,
+            'assistant_id' => '',
+            'progress' => 'DG 1',
+            'parent_group_id' => '',
+            'notes' => 'Catatan diperbarui terarah',
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?saved=1');
+
+        $this->assertSame(
+            $originalLeaderLinkId,
+            (int) DB::table('keanggotaan_kelompok_dg')
+                ->where('discipleship_group_id', $groupId)
+                ->where('role', 'leader')
+                ->where('status', 'active')
+                ->value('id'),
+        );
+        $this->assertSame(
+            $originalMemberLinkId,
+            (int) DB::table('keanggotaan_kelompok_dg')
+                ->where('discipleship_group_id', $groupId)
+                ->where('person_id', $memberId)
+                ->where('role', 'member')
+                ->where('status', 'active')
+                ->value('id'),
+        );
+    }
+
+    public function test_leader_cannot_join_own_active_group_as_member(): void
+    {
+        $this->createTables();
+        $this->seedPeopleTree();
+
+        $groupId = (int) DB::table('kelompok_dg')->orderBy('id')->value('id');
+        $leaderId = (int) DB::table('orang')->where('full_name', 'Leader Test')->value('id');
+        DB::table('orang')->where('id', $leaderId)->update([
+            'session_numbers' => json_encode(range(1, 12)),
         ]);
-        $this->assertFalse(Schema::hasTable('relasi_dg'));
-        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+
+        $this->actingAsRecUser();
+
+        $this->post('/pemuridan/pohon/orang', [
+            'id' => (string) $leaderId,
+            'member_id' => (string) $leaderId,
+            'group_id' => (string) $groupId,
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?error=leader_cannot_join_own_group');
+
+        $this->assertDatabaseMissing('keanggotaan_kelompok_dg', [
             'discipleship_group_id' => $groupId,
             'person_id' => $leaderId,
-            'role' => 'leader',
+            'role' => 'member',
+            'status' => 'active',
         ]);
+    }
+
+    public function test_multiplying_dg1_to_dg2_completes_parent_without_mutating_unrelated_groups(): void
+    {
+        $this->createTables();
+        $this->seedPeopleTree();
+
+        $parentGroupId = (int) DB::table('kelompok_dg')->orderBy('id')->value('id');
+        $leaderId = (int) DB::table('orang')->where('full_name', 'Leader Test')->value('id');
+        $memberId = (int) DB::table('orang')->where('full_name', 'Anggota Test')->value('id');
+
+        $unrelatedGroupId = DB::table('kelompok_dg')->insertGetId([
+            'branch_id' => 1,
+            'status' => 'active',
+            'stage' => 'DG 1',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $unrelatedLinkId = DB::table('keanggotaan_kelompok_dg')->insertGetId([
+            'branch_id' => 1,
+            'discipleship_group_id' => $unrelatedGroupId,
+            'person_id' => $leaderId,
+            'role' => 'leader',
+            'status' => 'active',
+            'started_on' => '2026-01-10',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAsRecUser();
+
+        $this->post('/pemuridan/pohon/kelompok', [
+            'leader_id' => (string) $leaderId,
+            'assistant_id' => '',
+            'progress' => 'DG 1',
+            'parent_group_id' => (string) $parentGroupId,
+            'member_ids' => [(string) $memberId],
+            'notes' => 'Lanjut ke DG 2',
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?saved=1');
+
+        $childGroup = DB::table('kelompok_dg')->where('parent_group_id', $parentGroupId)->first();
+        $this->assertNotNull($childGroup);
+        $this->assertSame('DG 2', $childGroup->stage);
+        $this->assertSame($parentGroupId, (int) $childGroup->source_group_id);
+        $this->assertSame($leaderId, (int) $childGroup->initiated_by_person_id);
+        $this->assertNotNull($childGroup->multiplied_at);
+
+        $this->assertDatabaseHas('kelompok_dg', [
+            'id' => $parentGroupId,
+            'status' => 'completed',
+        ]);
+        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+            'discipleship_group_id' => $parentGroupId,
+            'person_id' => $memberId,
+            'status' => 'closed',
+            'end_reason' => 'continued_to_child_group',
+        ]);
+        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+            'id' => $unrelatedLinkId,
+            'discipleship_group_id' => $unrelatedGroupId,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_complete_and_reactivate_group_restores_rows_in_place_without_changing_ids(): void
+    {
+        $this->createTables();
+        $this->seedPeopleTree();
+
+        $groupId = (int) DB::table('kelompok_dg')->orderBy('id')->value('id');
+        $leaderLinkId = (int) DB::table('keanggotaan_kelompok_dg')
+            ->where('discipleship_group_id', $groupId)
+            ->where('role', 'leader')
+            ->value('id');
+        $memberLinkId = (int) DB::table('keanggotaan_kelompok_dg')
+            ->where('discipleship_group_id', $groupId)
+            ->where('role', 'member')
+            ->value('id');
+
+        $this->actingAsRecUser();
+
+        $this->post('/pemuridan/pohon/kelompok/selesai', [
+            'id' => (string) $groupId,
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?group_completed=1');
+
+        $this->assertDatabaseHas('kelompok_dg', ['id' => $groupId, 'status' => 'completed']);
+        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+            'id' => $memberLinkId,
+            'status' => 'closed',
+            'end_reason' => 'group_completed',
+        ]);
+
+        $this->post('/pemuridan/pohon/kelompok/aktifkan', [
+            'id' => (string) $groupId,
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?group_reactivated=1');
+
+        $this->assertDatabaseHas('kelompok_dg', ['id' => $groupId, 'status' => 'active']);
+        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+            'id' => $leaderLinkId,
+            'status' => 'active',
+            'ended_on' => null,
+            'end_reason' => null,
+        ]);
+        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+            'id' => $memberLinkId,
+            'status' => 'active',
+            'ended_on' => null,
+            'end_reason' => null,
+        ]);
+    }
+
+    public function test_archiving_person_closes_only_their_active_links(): void
+    {
+        $this->createTables();
+        $this->seedPeopleTree();
+
+        $groupId = (int) DB::table('kelompok_dg')->orderBy('id')->value('id');
+        $memberId = (int) DB::table('orang')->where('full_name', 'Anggota Test')->value('id');
+        $leaderLinkId = (int) DB::table('keanggotaan_kelompok_dg')
+            ->where('discipleship_group_id', $groupId)
+            ->where('role', 'leader')
+            ->value('id');
+
+        $this->actingAsRecUser();
+
+        $this->post('/pemuridan/pohon/orang/hapus', [
+            'id' => (string) $memberId,
+            'return_page' => 'people_tree',
+        ])->assertRedirect('/pemuridan/pohon?person_archived=1');
+
+        $this->assertDatabaseHas('orang', ['id' => $memberId, 'status' => 'inactive']);
         $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
             'discipleship_group_id' => $groupId,
             'person_id' => $memberId,
-            'role' => 'member',
+            'status' => 'closed',
+            'end_reason' => 'person_archived',
+        ]);
+        $this->assertDatabaseHas('keanggotaan_kelompok_dg', [
+            'id' => $leaderLinkId,
+            'status' => 'active',
         ]);
     }
 

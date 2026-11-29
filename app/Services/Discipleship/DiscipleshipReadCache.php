@@ -6,6 +6,7 @@ use App\Services\Branches\BranchCatalog;
 use Closure;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class DiscipleshipReadCache
 {
@@ -17,10 +18,21 @@ class DiscipleshipReadCache
 
     private int $misses = 0;
 
+    private bool $currentBuildDegraded = false;
+
     /** @var array<string, string> */
     private array $versionMemo = [];
 
     public function __construct(private readonly BranchCatalog $branches) {}
+
+    public function markDegraded(?Throwable $exception = null): void
+    {
+        if ($exception !== null) {
+            report($exception);
+        }
+
+        $this->currentBuildDegraded = true;
+    }
 
     public function remember(string $segment, array $scope, Closure $callback): mixed
     {
@@ -32,13 +44,39 @@ class DiscipleshipReadCache
         }
         $key = 'rec.discipleship-read.v3.'.sha1(implode('|', $versions)).'.'.$segment.'.'.sha1(json_encode($scope) ?: '[]');
 
-        if ($store->has($key)) {
-            $this->hits++;
-        } else {
-            $this->misses++;
-        }
+        $previousDegraded = $this->currentBuildDegraded;
+        $this->currentBuildDegraded = false;
 
-        return $store->flexible($key, [300, 1800], $callback);
+        try {
+            if ($store->has($key)) {
+                $this->hits++;
+
+                return $store->flexible($key, [300, 1800], function () use ($callback, $store, $key): mixed {
+                    $nestedPrevious = $this->currentBuildDegraded;
+                    $this->currentBuildDegraded = false;
+                    try {
+                        $value = $callback();
+                        if ($this->currentBuildDegraded) {
+                            $store->forget($key);
+                        }
+
+                        return $value;
+                    } finally {
+                        $this->currentBuildDegraded = $nestedPrevious;
+                    }
+                });
+            }
+
+            $this->misses++;
+            $value = $callback();
+            if ($this->currentBuildDegraded) {
+                return $value;
+            }
+
+            return $store->flexible($key, [300, 1800], static fn (): mixed => $value);
+        } finally {
+            $this->currentBuildDegraded = $previousDegraded;
+        }
     }
 
     public function invalidate(): void

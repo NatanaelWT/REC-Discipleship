@@ -6,22 +6,6 @@ use Illuminate\Support\Facades\DB;
 
 class DiscipleshipPersonProfile
 {
-    public static function join(mixed $query, string $peopleAlias = 'people', string $profileAlias = 'person_profile'): void
-    {
-        // Profile data now lives on the canonical people row itself.
-    }
-
-    public static function expression(string $field, string $peopleAlias = 'people', string $profileAlias = 'person_profile'): string
-    {
-        $column = match ($field) {
-            'phone' => 'whatsapp',
-            'gender' => 'gender',
-            default => $field,
-        };
-
-        return "COALESCE(NULLIF({$peopleAlias}.{$column}, ''), '')";
-    }
-
     /**
      * @param  array<int, int>  $personIds
      * @return array<int, string>
@@ -33,12 +17,9 @@ class DiscipleshipPersonProfile
             return [];
         }
 
-        $query = DB::table('orang as p')
-            ->whereIn('p.id', $personIds);
-
-        return $query
-            ->selectRaw('p.id, '.self::expression('full_name', 'p').' as full_name')
-            ->pluck('full_name', 'id')
+        return DB::table('orang as p')
+            ->whereIn('p.id', $personIds)
+            ->pluck('p.full_name', 'p.id')
             ->map(static fn (mixed $name): string => trim((string) $name))
             ->all();
     }

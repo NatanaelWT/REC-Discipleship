@@ -129,7 +129,8 @@ class BranchCatalog
                 self::CACHE_KEY,
                 fn (): array => $this->databaseOptions(),
             );
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
             $options = [];
         }
 

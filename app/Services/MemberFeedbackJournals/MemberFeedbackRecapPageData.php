@@ -489,7 +489,9 @@ class MemberFeedbackRecapPageData
                 ->where('status', 'active')
                 ->orderBy('id')
                 ->get(['id', 'branch_id', 'status', 'stage']);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return ['total' => 0, 'keys' => [], 'groups' => []];
         }
 
@@ -521,7 +523,9 @@ class MemberFeedbackRecapPageData
                 ->where('status', 'active')
                 ->orderBy('id')
                 ->get(['discipleship_group_id', 'person_id', 'role']);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return ['total' => 0, 'keys' => [], 'groups' => $groupRows];
         }
 
@@ -536,7 +540,8 @@ class MemberFeedbackRecapPageData
         if ($personIds !== []) {
             try {
                 $personNames = DiscipleshipPersonProfile::namesByPersonIds($personIds);
-            } catch (Throwable) {
+            } catch (Throwable $exception) {
+                $this->cache->markDegraded($exception);
                 $personNames = [];
             }
         }
@@ -602,7 +607,9 @@ class MemberFeedbackRecapPageData
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->get();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return [];
         }
     }

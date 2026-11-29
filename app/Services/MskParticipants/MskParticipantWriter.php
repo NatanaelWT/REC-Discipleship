@@ -55,10 +55,16 @@ class MskParticipantWriter
 
         $removePhotoPaths = $payload['remove_photo_paths'] ?? [];
         if ($removePhotoPaths !== []) {
-            $this->lifecycle->onCommit(function () use ($branchCode, $removePhotoPaths): void {
-                $participants = $this->participantsForBranch($branchCode);
-                foreach ($removePhotoPaths as $pathToDelete) {
-                    delete_photo_file_if_unused([], $participants, (string) $pathToDelete);
+            $this->lifecycle->onCommit(function () use ($removePhotoPaths): void {
+                $safePaths = array_values(array_filter(array_map(
+                    static fn (mixed $path): string => sanitize_relative_upload_path((string) $path),
+                    $removePhotoPaths,
+                )));
+                $usedPhotoPaths = $this->usedPhotoPathMapForPaths($safePaths);
+                foreach ($safePaths as $pathToDelete) {
+                    if (! isset($usedPhotoPaths[$pathToDelete])) {
+                        delete_relative_upload_file($pathToDelete);
+                    }
                 }
             });
         }
@@ -145,7 +151,7 @@ class MskParticipantWriter
 
         if ($photoPaths !== []) {
             $this->lifecycle->onCommit(function () use ($photoPaths): void {
-                $usedPhotoPaths = $this->usedPhotoPathMap();
+                $usedPhotoPaths = $this->usedPhotoPathMapForPaths($photoPaths);
                 foreach ($photoPaths as $photoPath) {
                     if (! isset($usedPhotoPaths[$photoPath])) {
                         delete_relative_upload_file($photoPath);
@@ -370,8 +376,11 @@ class MskParticipantWriter
             return null;
         }
 
-        return Person::query()
+        $matched = Person::query()
+            ->select(['id', 'full_name', 'whatsapp', 'batch_month', 'session_numbers'])
             ->where('branch_id', $branchId)
+            ->whereNotNull('whatsapp')
+            ->where('whatsapp', '!=', '')
             ->get()
             ->filter(fn (Person $participant): bool => $this->identityKey(
                 (string) ($participant->full_name ?? ''),
@@ -379,6 +388,8 @@ class MskParticipantWriter
             ) === $identityKey)
             ->sortByDesc(fn (Person $participant): int => $this->participantCompletenessScore($participant))
             ->first();
+
+        return $matched instanceof Person ? Person::query()->find($matched->getKey()) : null;
     }
 
     private function identityKey(string $fullName, string $whatsapp): string
@@ -394,22 +405,6 @@ class MskParticipantWriter
     {
         return (count(normalize_msk_session_numbers($participant->session_numbers ?? [])) * 100)
             + (trim((string) ($participant->batch_month ?? '')) !== '' ? 10 : 0);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function participantsForBranch(string $branchCode): array
-    {
-        $query = Person::query()
-            ->where('branch_id', branch_id_from_slug($branchCode))
-            ->orderBy('full_name')
-            ->orderBy('id');
-
-        return $query->get()
-            ->map(static fn (Person $participant): array => $participant->toViewArray())
-            ->values()
-            ->all();
     }
 
     /**
@@ -431,16 +426,45 @@ class MskParticipantWriter
         return array_keys($paths);
     }
 
-    /** @return array<string, true> */
-    private function usedPhotoPathMap(): array
+    /**
+     * @param  array<int, string>  $candidatePaths
+     * @return array<string, true>
+     */
+    private function usedPhotoPathMapForPaths(array $candidatePaths): array
     {
+        $basenames = [];
+        foreach ($candidatePaths as $path) {
+            $name = basename($path);
+            if ($name !== '') {
+                $basenames[$name] = true;
+            }
+        }
+
+        if ($basenames === []) {
+            return [];
+        }
+
         $usedPhotoPaths = [];
-        foreach (Person::query()->select(['id', 'photos'])->cursor() as $participant) {
-            $usedPaths = $this->participantPhotoPaths([
-                'photos' => is_array($participant->photos) ? $participant->photos : [],
-            ]);
-            foreach ($usedPaths as $usedPath) {
-                $usedPhotoPaths[$usedPath] = true;
+        foreach (array_chunk(array_keys($basenames), 50) as $chunk) {
+            $participants = Person::query()
+                ->select(['id', 'photos'])
+                ->whereNotNull('photos')
+                ->where('photos', '!=', '[]')
+                ->where(static function ($query) use ($chunk): void {
+                    foreach ($chunk as $basename) {
+                        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $basename).'%';
+                        $query->orWhere('photos', 'like', $like);
+                    }
+                })
+                ->get();
+
+            foreach ($participants as $participant) {
+                $usedPaths = $this->participantPhotoPaths([
+                    'photos' => is_array($participant->photos) ? $participant->photos : [],
+                ]);
+                foreach ($usedPaths as $usedPath) {
+                    $usedPhotoPaths[$usedPath] = true;
+                }
             }
         }
 

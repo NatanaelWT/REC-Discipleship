@@ -7,7 +7,6 @@ use App\Models\DiscipleshipGroupPerson;
 use App\Models\DiscipleshipMeetingReport;
 use App\Models\Person;
 use App\Services\Branches\BranchCatalog;
-use App\Support\DiscipleshipPersonProfile;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -186,13 +185,11 @@ class PeopleTreeModelStore
         $labels = $this->branchLabels();
 
         try {
-            $query = Person::query()->from('orang as people');
-            DiscipleshipPersonProfile::join($query);
-
-            return $query
+            return Person::query()
+                ->from('orang as people')
                 ->whereIn('people.branch_id', $branchIds)
                 ->where('people.status', 'active')
-                ->orderByRaw(DiscipleshipPersonProfile::expression('full_name'))
+                ->orderBy('people.full_name')
                 ->orderBy('people.id')
                 ->get([
                     'people.id',
@@ -201,9 +198,9 @@ class PeopleTreeModelStore
                     'people.notes',
                     'people.created_at',
                     'people.updated_at',
-                    DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
-                    DB::raw(DiscipleshipPersonProfile::expression('phone').' as phone'),
-                    DB::raw(DiscipleshipPersonProfile::expression('gender').' as gender'),
+                    'people.full_name',
+                    'people.whatsapp as phone',
+                    'people.gender',
                 ])
                 ->map(static function (Person $person) use ($branchCode, $labels): array {
                     $personBranchCode = normalize_user_branch((string) $person->branch_code);
@@ -230,7 +227,9 @@ class PeopleTreeModelStore
                 })
                 ->values()
                 ->all();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
+
             return [];
         }
     }
@@ -269,7 +268,9 @@ class PeopleTreeModelStore
                 })
                 ->values()
                 ->all();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
+
             return [];
         }
     }
@@ -315,7 +316,9 @@ class PeopleTreeModelStore
                 ->filter(static fn (array $participant): bool => msk_is_complete($participant))
                 ->values()
                 ->all();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
+
             return [];
         }
     }
@@ -456,34 +459,11 @@ class PeopleTreeModelStore
                 })
                 ->values()
                 ->all();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
+
             return [];
         }
-    }
-
-    public function replaceBranchModel(string $branchCode, array $model): void
-    {
-        $branchCode = normalize_user_branch($branchCode);
-        $branchId = branch_id_from_slug($branchCode);
-        if ($branchCode === '' || $branchId === null) {
-            return;
-        }
-
-        DB::transaction(function () use ($branchId, $model): void {
-            DiscipleshipGroupPerson::query()->where('branch_id', $branchId)->delete();
-
-            $personMap = $this->syncPeople($branchId, $model['discipleship_persons'] ?? []);
-            $this->mapExistingPeople($personMap, $this->referencedPersonIds(
-                $model['discipleship_groups'] ?? [],
-                array_merge($model['group_memberships'] ?? [], $model['group_leaderships'] ?? []),
-                $model['group_multiplications'] ?? [],
-            ));
-            $groupMap = $this->syncGroups($branchId, $model['discipleship_groups'] ?? [], $personMap);
-
-            $this->insertGroupPeople($branchId, $model['group_memberships'] ?? [], $personMap, $groupMap, 'member');
-            $this->insertGroupPeople($branchId, $model['group_leaderships'] ?? [], $personMap, $groupMap, 'leader');
-            $this->applyMultiplications($branchId, $model['group_multiplications'] ?? [], $personMap, $groupMap);
-        });
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -497,10 +477,8 @@ class PeopleTreeModelStore
             return [];
         }
 
-        $query = Person::query()->from('orang as people');
-        DiscipleshipPersonProfile::join($query);
-
-        return $query
+        return Person::query()
+            ->from('orang as people')
             ->select([
                 'people.id',
                 'people.branch_id',
@@ -508,9 +486,9 @@ class PeopleTreeModelStore
                 'people.notes',
                 'people.created_at',
                 'people.updated_at',
-                DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
-                DB::raw(DiscipleshipPersonProfile::expression('phone').' as phone'),
-                DB::raw(DiscipleshipPersonProfile::expression('gender').' as gender'),
+                'people.full_name',
+                'people.whatsapp as phone',
+                'people.gender',
             ])
             ->whereIn('people.id', $personIds)
             ->orderBy('people.id')
@@ -672,232 +650,6 @@ class PeopleTreeModelStore
         return $rows;
     }
 
-    /**
-     * @param  array<int, mixed>  $rows
-     * @return array<string, int>
-     */
-    private function syncPeople(int $branchId, array $rows): array
-    {
-        $map = [];
-        foreach ($rows as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-
-            $sourceId = trim((string) ($row['id'] ?? ''));
-            $sourceBranchCode = normalize_user_branch((string) ($row['branch_code'] ?? ''));
-            $sourceBranchId = $sourceBranchCode !== '' ? branch_id_from_slug($sourceBranchCode) : $branchId;
-            if (ctype_digit($sourceId) && $sourceBranchId !== null && $sourceBranchId !== $branchId) {
-                $person = Person::query()
-                    ->whereKey((int) $sourceId)
-                    ->where('branch_id', $sourceBranchId)
-                    ->first();
-                if ($person !== null) {
-                    $actualId = (int) $person->getKey();
-                    $map[$sourceId] = $actualId;
-                    $map[(string) $actualId] = $actualId;
-                }
-
-                continue;
-            }
-
-            $person = ctype_digit($sourceId)
-                ? Person::query()->where('branch_id', $branchId)->whereKey((int) $sourceId)->first()
-                : $this->matchingPersonForIdentity($branchId, $row);
-            $person ??= new Person;
-            $person->fill([
-                'branch_id' => $branchId,
-                'status' => $this->nullableString($row['status'] ?? null) ?? 'active',
-                'notes' => $this->nullableString($row['notes'] ?? null),
-                'journey_bridge_status' => $person->exists
-                    ? normalize_journey_bridge_status((string) ($person->journey_bridge_status ?? 'belum'))
-                    : 'belum',
-                'session_numbers' => $person->exists ? normalize_msk_session_numbers($person->session_numbers ?? []) : [],
-                'photos' => $person->exists ? extract_msk_participant_photos($person->toViewArray()) : [],
-            ]);
-            $person->save();
-            $this->syncPersonProfile($person, $row);
-
-            $actualId = (int) $person->getKey();
-            $map[$sourceId !== '' ? $sourceId : (string) $actualId] = $actualId;
-            $map[(string) $actualId] = $actualId;
-        }
-
-        return $map;
-    }
-
-    /** @param array<string, mixed> $row */
-    private function syncPersonProfile(Person $person, array $row): void
-    {
-        $person->fill([
-            'branch_id' => (int) $person->branch_id,
-            'full_name' => $this->nullableString($row['full_name'] ?? $row['name'] ?? null),
-            'whatsapp' => $this->nullableString($row['phone'] ?? $row['whatsapp'] ?? null),
-            'gender' => $this->nullableString(normalize_member_gender_value((string) ($row['gender'] ?? ''))),
-        ]);
-
-        $person->save();
-    }
-
-    /** @param array<string, mixed> $row */
-    private function matchingPersonForIdentity(int $branchId, array $row): ?Person
-    {
-        $identityKey = $this->participantIdentityKey(
-            (string) ($row['full_name'] ?? $row['name'] ?? ''),
-            (string) ($row['phone'] ?? $row['whatsapp'] ?? ''),
-        );
-        if ($identityKey === '') {
-            return null;
-        }
-
-        return Person::query()
-            ->where('branch_id', $branchId)
-            ->get()
-            ->first(fn (Person $participant): bool => $this->participantIdentityKey(
-                (string) ($participant->full_name ?? ''),
-                (string) ($participant->whatsapp ?? ''),
-            ) === $identityKey);
-    }
-
-    private function participantIdentityKey(string $fullName, string $whatsapp): string
-    {
-        if (normalize_whatsapp_digits($whatsapp) === '') {
-            return '';
-        }
-
-        return discipleship_unified_identity_key($fullName, $whatsapp);
-    }
-
-    /**
-     * @param  array<string, int>  $map
-     * @param  array<int, int>  $personIds
-     */
-    private function mapExistingPeople(array &$map, array $personIds): void
-    {
-        $missingIds = array_values(array_filter(array_unique($personIds), static fn (int $id): bool => $id > 0 && ! isset($map[(string) $id])));
-        if ($missingIds === []) {
-            return;
-        }
-
-        foreach (Person::query()->whereIn('id', $missingIds)->get(['id']) as $person) {
-            $actualId = (int) $person->getKey();
-            $map[(string) $actualId] = $actualId;
-        }
-    }
-
-    /**
-     * @param  array<int, mixed>  $rows
-     * @param  array<string, int>  $personMap
-     * @return array<string, int>
-     */
-    private function syncGroups(int $branchId, array $rows, array $personMap): array
-    {
-        $map = [];
-        $kept = [];
-        $pending = [];
-        foreach ($rows as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-
-            $sourceId = trim((string) ($row['id'] ?? ''));
-            $group = ctype_digit($sourceId)
-                ? DiscipleshipGroup::query()->where('branch_id', $branchId)->whereKey((int) $sourceId)->first()
-                : null;
-            $group ??= new DiscipleshipGroup;
-            $group->fill([
-                'branch_id' => $branchId,
-                'status' => $this->nullableString($row['status'] ?? null) ?? 'active',
-                'stage' => $this->normalizedProgress($row['stage'] ?? $row['progress'] ?? $row['current_stage'] ?? $row['start_stage'] ?? null) ?? 'DG 1',
-                'notes' => $this->nullableString($row['notes'] ?? null),
-            ]);
-            $group->save();
-
-            $actualId = (int) $group->getKey();
-            $map[$sourceId !== '' ? $sourceId : (string) $actualId] = $actualId;
-            $map[(string) $actualId] = $actualId;
-            $kept[] = $actualId;
-            $pending[$actualId] = $row;
-        }
-
-        foreach ($pending as $groupId => $row) {
-            DiscipleshipGroup::query()->whereKey($groupId)->update([
-                'parent_group_id' => $this->mappedId($map, $row['parent_group_id'] ?? null),
-                'source_group_id' => $this->mappedId($map, $row['source_group_id'] ?? null),
-                'initiated_by_person_id' => $this->mappedId($personMap, $row['initiated_by_person_id'] ?? null),
-                'multiplied_at' => $this->dateValue($row['multiplied_at'] ?? $row['multiplication_date'] ?? null),
-            ]);
-        }
-
-        DiscipleshipGroup::query()
-            ->where('branch_id', $branchId)
-            ->when($kept !== [], static fn ($query) => $query->whereNotIn('id', $kept))
-            ->delete();
-
-        return $map;
-    }
-
-    /**
-     * @param  array<int, mixed>  $rows
-     * @param  array<string, int>  $personMap
-     * @param  array<string, int>  $groupMap
-     */
-    private function insertGroupPeople(int $branchId, array $rows, array $personMap, array $groupMap, string $defaultRole): void
-    {
-        foreach ($rows as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            $groupId = $this->mappedId($groupMap, $row['group_id'] ?? null);
-            $personId = $this->mappedId($personMap, $row['person_id'] ?? $row['leader_person_id'] ?? null);
-            if ($groupId === null || $personId === null) {
-                continue;
-            }
-
-            DiscipleshipGroupPerson::query()->create([
-                'branch_id' => $branchId,
-                'discipleship_group_id' => $groupId,
-                'person_id' => $personId,
-                'role' => $this->nullableString($row['role'] ?? null) ?? $defaultRole,
-                'stage' => $this->normalizedProgress($row['stage'] ?? null),
-                'status' => $this->nullableString($row['status'] ?? null) ?? 'active',
-                'started_on' => $this->dateValue($row['start_date'] ?? $row['started_on'] ?? null),
-                'ended_on' => $this->dateValue($row['end_date'] ?? $row['ended_on'] ?? null),
-                'end_reason' => $this->nullableString($row['reason_end'] ?? $row['reason_change'] ?? null),
-            ]);
-        }
-    }
-
-    /**
-     * @param  array<int, mixed>  $rows
-     * @param  array<string, int>  $personMap
-     * @param  array<string, int>  $groupMap
-     */
-    private function applyMultiplications(int $branchId, array $rows, array $personMap, array $groupMap): void
-    {
-        DiscipleshipGroup::query()->where('branch_id', $branchId)->update([
-            'source_group_id' => null,
-            'initiated_by_person_id' => null,
-            'multiplied_at' => null,
-        ]);
-
-        foreach ($rows as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            $newGroupId = $this->mappedId($groupMap, $row['new_group_id'] ?? null);
-            if ($newGroupId === null) {
-                continue;
-            }
-
-            DiscipleshipGroup::query()->where('branch_id', $branchId)->whereKey($newGroupId)->update([
-                'source_group_id' => $this->mappedId($groupMap, $row['source_group_id'] ?? null),
-                'initiated_by_person_id' => $this->mappedId($personMap, $row['initiated_by_person_id'] ?? null),
-                'multiplied_at' => $this->dateValue($row['multiplication_date'] ?? null),
-            ]);
-        }
-    }
-
     /** @param array<int, string> $branchCodes */
     private function normalizeBranchCodes(array $branchCodes): array
     {
@@ -971,38 +723,6 @@ class PeopleTreeModelStore
         }
 
         return $rows;
-    }
-
-    /** @param array<string, int> $map */
-    private function mappedId(array $map, mixed $sourceId): ?int
-    {
-        $sourceId = trim((string) $sourceId);
-        if ($sourceId === '' || $sourceId === 'virtual_injil') {
-            return null;
-        }
-
-        return $map[$sourceId] ?? null;
-    }
-
-    private function dateValue(mixed $value): ?string
-    {
-        $value = trim((string) $value);
-
-        return $value !== '' ? $value : null;
-    }
-
-    private function normalizedProgress(mixed $value): ?string
-    {
-        $value = normalize_dg_progress_value((string) $value);
-
-        return $value !== '' ? $value : null;
-    }
-
-    private function nullableString(mixed $value): ?string
-    {
-        $value = trim((string) $value);
-
-        return $value !== '' ? $value : null;
     }
 
     private function timestampString(mixed $value): string

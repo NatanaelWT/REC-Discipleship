@@ -3,6 +3,7 @@
 namespace App\Services\DiscipleshipDashboard;
 
 use App\Services\Discipleship\CurrentDiscipleshipScope;
+use App\Services\Discipleship\DgProgressStateResolver;
 use App\Services\Discipleship\DiscipleshipReadCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -267,7 +268,9 @@ class DiscipleshipDashboardSummaryQuery
     /** @param array<int, int> $branchIds */
     private function completedJourneyRows(array $branchIds): Collection
     {
-        $reasons = "'continued_to_child_group', 'group_completed', 'stage_transition'";
+        $dg1Condition = DgProgressStateResolver::membershipCompletionConditionSql('gp', 1);
+        $dg2Condition = DgProgressStateResolver::membershipCompletionConditionSql('gp', 2);
+        $dg3Condition = DgProgressStateResolver::membershipCompletionConditionSql('gp', 3);
 
         return $this->query(static fn () => DB::table('orang as mp')
             ->leftJoin('keanggotaan_kelompok_dg as gp', function ($join): void {
@@ -281,9 +284,9 @@ class DiscipleshipDashboardSummaryQuery
             })
             ->whereIn('mp.branch_id', $branchIds)
             ->selectRaw("mp.branch_id,
-                COUNT(DISTINCT CASE WHEN gp.stage IN ('DG 2', 'DG 3') OR (gp.stage = 'DG 1' AND gp.end_reason IN ({$reasons})) OR manual_journey.stage IN ('DG 1', 'DG 2', 'DG 3') THEN mp.id END) AS completed_dg1_count,
-                COUNT(DISTINCT CASE WHEN gp.stage = 'DG 3' OR (gp.stage = 'DG 2' AND gp.end_reason IN ({$reasons})) OR manual_journey.stage IN ('DG 2', 'DG 3') THEN mp.id END) AS completed_dg2_count,
-                COUNT(DISTINCT CASE WHEN (gp.stage = 'DG 3' AND gp.end_reason IN ({$reasons})) OR manual_journey.stage = 'DG 3' THEN mp.id END) AS completed_dg3_count")
+                COUNT(DISTINCT CASE WHEN {$dg1Condition} OR manual_journey.stage IN ('DG 1', 'DG 2', 'DG 3') THEN mp.id END) AS completed_dg1_count,
+                COUNT(DISTINCT CASE WHEN {$dg2Condition} OR manual_journey.stage IN ('DG 2', 'DG 3') THEN mp.id END) AS completed_dg2_count,
+                COUNT(DISTINCT CASE WHEN {$dg3Condition} OR manual_journey.stage = 'DG 3' THEN mp.id END) AS completed_dg3_count")
             ->groupBy('mp.branch_id')
             ->get());
     }
@@ -332,7 +335,9 @@ class DiscipleshipDashboardSummaryQuery
             $result = $callback();
 
             return $result instanceof Collection ? $result : collect($result);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return collect();
         }
     }

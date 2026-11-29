@@ -16,6 +16,9 @@ class PeopleTreeWriter
         private readonly PeopleTreeModelStore $modelStore,
         private readonly PeopleTreeGroupDeleter $groupDeleter,
         private readonly PeopleTreeMemberMover $memberMover,
+        private readonly PeopleTreeGroupLifecycleService $lifecycleService,
+        private readonly PeopleTreePersonWriter $personWriter,
+        private readonly PeopleTreeGroupWriter $groupWriter,
         private readonly BranchCatalog $branches,
     ) {}
 
@@ -154,45 +157,46 @@ class PeopleTreeWriter
         }
 
         $branchCode = normalize_user_branch(current_user_branch());
-        $model = $this->modelStore->modelForBranch($branchCode);
-        $members = [];
-        $mskClasses = $this->modelStore->participantsForBranches([$branchCode], false);
+        $branchId = $this->branches->idForSlug($branchCode, true);
+        if ($branchId === null) {
+            return $this->errorRedirect($request, 'invalid_branch');
+        }
+
         $result = ['ok' => false, 'error' => 'invalid_action'];
-
-        $payload = $request->all();
-        $projectionPeople = $this->modelStore->peopleForModel($model, $members, $mskClasses, false);
-        $projectionPeopleById = index_by_id($projectionPeople);
-        $localProjectionPeopleById = array_filter(
-            $projectionPeopleById,
-            static fn (array $row): bool => normalize_user_branch((string) ($row['branch_code'] ?? $branchCode)) === $branchCode,
-        );
-        $leaderCandidatesById = index_by_id($this->modelStore->leaderCandidatesForBranch($branchCode));
-
         if ($action === 'save_person') {
-            $result = dgv2_save_person($model, $payload, $members, $mskClasses);
+            $result = $this->personWriter->save($branchId, $request->all());
         } elseif ($action === 'delete_person') {
-            $result = dgv2_archive_person($model, trim((string) $request->input('id', '')));
+            $error = $this->lifecycleService->archivePerson($branchId, $this->positiveInt($request->input('id')));
+            $result = $error === null ? ['ok' => true] : ['ok' => false, 'error' => $error];
         } elseif ($action === 'save_group') {
-            $result = dgv2_save_group($model, $payload, $leaderCandidatesById, $localProjectionPeopleById);
+            $result = $this->groupWriter->save($branchId, $request->all());
         } elseif ($action === 'leave_person_group') {
-            $result = dgv2_leave_group(
-                $model,
-                trim((string) $request->input('id', '')),
-                trim((string) $request->input('group_id', '')),
+            $error = $this->lifecycleService->leaveGroup(
+                $branchId,
+                $this->positiveInt($request->input('id')),
+                $this->positiveInt($request->input('group_id')),
             );
+            $result = $error === null ? ['ok' => true] : ['ok' => false, 'error' => $error];
         } elseif ($action === 'complete_group') {
-            $result = dgv2_complete_group($model, trim((string) $request->input('id', '')));
+            $error = $this->lifecycleService->completeGroup($branchId, $this->positiveInt($request->input('id')));
+            $result = $error === null ? ['ok' => true] : ['ok' => false, 'error' => $error];
         } elseif ($action === 'reactivate_group') {
-            $result = dgv2_reactivate_group($model, trim((string) $request->input('id', '')));
+            $error = $this->lifecycleService->reactivateGroup($branchId, $this->positiveInt($request->input('id')));
+            $result = $error === null ? ['ok' => true] : ['ok' => false, 'error' => $error];
         }
 
         if (! empty($result['ok'])) {
-            $this->modelStore->replaceBranchModel($branchCode, $model);
-
             return $this->successRedirect($request, $action);
         }
 
         return $this->errorRedirect($request, trim((string) ($result['error'] ?? 'save_failed')) ?: 'save_failed');
+    }
+
+    private function positiveInt(mixed $value): int
+    {
+        $raw = trim((string) $value);
+
+        return ctype_digit($raw) ? (int) $raw : 0;
     }
 
     private function successRedirect(Request $request, string $action): RedirectResponse

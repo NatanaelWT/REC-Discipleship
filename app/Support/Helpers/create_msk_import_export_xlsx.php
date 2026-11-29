@@ -78,7 +78,8 @@ function create_msk_import_export_xlsx(iterable $participants, string &$errorCod
         $completed = true;
 
         return $xlsxPath;
-    } catch (Throwable) {
+    } catch (Throwable $exception) {
+        report($exception);
         $errorCode = 'export_failed';
 
         return null;

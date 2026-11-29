@@ -6,7 +6,6 @@ use App\Models\DiscipleshipGroup;
 use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
 use App\Services\Discipleship\CurrentDiscipleshipScope;
-use App\Support\DiscipleshipPersonProfile;
 use App\Support\StableNameCursor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -107,12 +106,10 @@ class DiscipleshipGroupIndexData
                     ->orWhereExists(function ($subquery) use ($search): void {
                         $subquery->selectRaw('1')
                             ->from('keanggotaan_kelompok_dg as search_gp')
-                            ->join('orang as search_person', 'search_person.id', '=', 'search_gp.person_id');
-                        DiscipleshipPersonProfile::join($subquery, 'search_person', 'search_profile');
-                        $subquery
+                            ->join('orang as search_person', 'search_person.id', '=', 'search_gp.person_id')
                             ->whereColumn('search_gp.discipleship_group_id', 'discipleship_groups.id')
                             ->whereColumn('search_gp.branch_id', 'discipleship_groups.branch_id')
-                            ->whereRaw('LOWER('.DiscipleshipPersonProfile::expression('full_name', 'search_person', 'search_profile').') LIKE ?', ['%'.$search.'%']);
+                            ->whereRaw('LOWER(search_person.full_name) LIKE ?', ['%'.$search.'%']);
                     });
             });
         }
@@ -128,11 +125,12 @@ class DiscipleshipGroupIndexData
     {
         $groupIds = $groups->pluck('id')->map(static fn ($id): int => (int) $id)->all();
         $links = $this->groupPeople($groupIds);
+        $linksByGroup = $links->groupBy(static fn (DiscipleshipGroupPerson $link): int => (int) $link->discipleship_group_id);
         $people = $this->people($links->pluck('person_id')->filter()->unique()->all());
         $branchOptions = $this->scope->optionsById();
 
-        return $groups->map(function (DiscipleshipGroup $group) use ($links, $people, $branchOptions): array {
-            $groupLinks = $links->where('discipleship_group_id', $group->id);
+        return $groups->map(function (DiscipleshipGroup $group) use ($linksByGroup, $people, $branchOptions): array {
+            $groupLinks = $linksByGroup->get((int) $group->id, collect());
             $isActiveGroup = strtolower((string) $group->status) === 'active';
             $activeLinks = $groupLinks
                 ->filter(static fn (DiscipleshipGroupPerson $link): bool => strtolower((string) $link->status) === 'active' && $link->ended_on === null);
@@ -203,10 +201,16 @@ class DiscipleshipGroupIndexData
     /** @return array<string, int> */
     private function statusFilterCounts(string $search): array
     {
+        $row = $this->filteredGroupQuery($search, 'all')
+            ->selectRaw("COUNT(*) AS all_count,
+                SUM(CASE WHEN discipleship_groups.status = 'active' THEN 1 ELSE 0 END) AS active_count,
+                SUM(CASE WHEN discipleship_groups.status != 'active' THEN 1 ELSE 0 END) AS inactive_count")
+            ->first();
+
         return [
-            'all' => (int) $this->filteredGroupQuery($search, 'all')->count('discipleship_groups.id'),
-            'active' => (int) $this->filteredGroupQuery($search, 'active')->count('discipleship_groups.id'),
-            'inactive' => (int) $this->filteredGroupQuery($search, 'inactive')->count('discipleship_groups.id'),
+            'all' => (int) ($row->all_count ?? 0),
+            'active' => (int) ($row->active_count ?? 0),
+            'inactive' => (int) ($row->inactive_count ?? 0),
         ];
     }
 
@@ -231,15 +235,13 @@ class DiscipleshipGroupIndexData
         $branchOptions = $this->scope->optionsById();
         $contextBranchIds = $this->scope->branchIds();
 
-        $query = Person::query()->from('orang as people');
-        DiscipleshipPersonProfile::join($query);
-
-        return $query
+        return Person::query()
+            ->from('orang as people')
             ->whereIn('people.id', $personIds)
             ->get([
                 'people.id',
                 'people.branch_id',
-                DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
+                'people.full_name',
             ])
             ->mapWithKeys(function (Person $person) use ($branchOptions, $contextBranchIds): array {
                 $name = trim((string) $person->full_name);

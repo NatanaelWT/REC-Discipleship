@@ -62,7 +62,7 @@ class SpiritualJourneyPageTest extends TestCase
         $response->assertDontSee('Lihat riwayat pemuridan');
         $response->assertDontSee('data-spiritual-journey-view-template=', false);
         $response->assertSee('data-spiritual-detail-url-template=', false);
-        $response->assertSee('data-spiritual-journey-view-title>Profil Peserta', false);
+        $response->assertSee('data-spiritual-journey-view-title id="spiritual-journey-view-modal-title">Profil Peserta', false);
         $response->assertSee('formaction="'.route('discipleship.spiritual-journey.export').'"', false);
         $response->assertSee('data-live-search-external-submit', false);
         $content = (string) $response->getContent();

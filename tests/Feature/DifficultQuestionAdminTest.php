@@ -270,6 +270,42 @@ class DifficultQuestionAdminTest extends TestCase
         ]);
     }
 
+    public function test_admin_page_paginates_questions_without_conflicting_with_legacy_page_query(): void
+    {
+        $this->createDifficultQuestionsTable();
+        $this->loginAsCentralDiscipleshipAdmin();
+
+        $rows = [];
+        for ($i = 1; $i <= 30; $i++) {
+            $rows[] = [
+                'asker_name' => sprintf('Penanya %02d', $i),
+                'asker_whatsapp' => null,
+                'question' => sprintf('Pertanyaan ke-%02d', $i),
+                'password_hash' => null,
+                'password_lookup_hash' => 'lookup-page-'.$i,
+                'status' => 'pending',
+                'answer' => null,
+                'answered_by_username' => null,
+                'answered_at' => null,
+                'created_at' => sprintf('2026-06-%02d 08:00:00', $i),
+                'updated_at' => sprintf('2026-06-%02d 08:00:00', $i),
+            ];
+        }
+        DB::table('pertanyaan_sulit')->insert($rows);
+
+        $page1 = $this->get('/pemuridan/pertanyaan-sulit');
+        $page1->assertOk();
+        $page1->assertSee('30 pertanyaan');
+        $page1->assertSee('Halaman 1 dari 2');
+        $page1->assertSee('q_page=2', false);
+
+        $page2 = $this->get('/pemuridan/pertanyaan-sulit?q_page=2');
+        $page2->assertOk();
+        $page2->assertSee('Halaman 2 dari 2');
+        $page2->assertSee('Pertanyaan ke-01');
+        $page2->assertDontSee('Pertanyaan ke-30');
+    }
+
     private function createDifficultQuestionsTable(): void
     {
         Schema::dropIfExists('pertanyaan_sulit');

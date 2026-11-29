@@ -10,7 +10,6 @@ use App\Services\Discipleship\DgProgressStateResolver;
 use App\Services\DiscipleshipTargets\DiscipleshipTargetReader;
 use App\Services\MskParticipants\MskParticipantHistoryData;
 use App\Services\MskParticipants\MskParticipantProfileData;
-use App\Support\DiscipleshipPersonProfile;
 use App\Support\StableNameCursor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -239,29 +238,7 @@ class SpiritualJourneyPageData
 
     private function completedDgExpression(int $stage): string
     {
-        $completionReasons = "'continued_to_child_group', 'group_completed', 'stage_transition', 'manual_completion'";
-        $membershipCondition = match ($stage) {
-            1 => "(completion_gp.stage IN ('DG 2', 'DG 3') OR (completion_gp.stage = 'DG 1' AND completion_gp.end_reason IN ({$completionReasons})))",
-            2 => "(completion_gp.stage = 'DG 3' OR (completion_gp.stage = 'DG 2' AND completion_gp.end_reason IN ({$completionReasons})))",
-            default => "completion_gp.stage = 'DG 3' AND completion_gp.end_reason IN ({$completionReasons})",
-        };
-        $manualStages = match ($stage) {
-            1 => "'DG 1', 'DG 2', 'DG 3'",
-            2 => "'DG 2', 'DG 3'",
-            default => "'DG 3'",
-        };
-
-        return "(EXISTS (
-            SELECT 1 FROM keanggotaan_kelompok_dg AS completion_gp
-            WHERE completion_gp.person_id = people.id
-              AND completion_gp.branch_id = people.branch_id
-              AND {$membershipCondition}
-        ) OR EXISTS (
-            SELECT 1 FROM dg_manual AS completion_manual
-            WHERE completion_manual.person_id = people.id
-              AND completion_manual.branch_id = people.branch_id
-              AND completion_manual.stage IN ({$manualStages})
-        ))";
+        return DgProgressStateResolver::completedStageExistsSql('people.id', 'people.branch_id', $stage);
     }
 
     private function journeyRows(array $participantRows, $groupPeople): array
@@ -401,19 +378,16 @@ class SpiritualJourneyPageData
         }
         $branches = $this->scope->optionsById();
         $rows = [];
-        $query = Person::query()->from('orang as people');
-        DiscipleshipPersonProfile::join($query);
-
-        foreach ($query->whereIn('people.id', $personIds)->get([
+        foreach (Person::query()->from('orang as people')->whereIn('people.id', $personIds)->get([
             'people.id',
             'people.branch_id',
             'people.status',
             'people.notes',
             'people.created_at',
             'people.updated_at',
-            DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
-            DB::raw(DiscipleshipPersonProfile::expression('phone').' as phone'),
-            DB::raw(DiscipleshipPersonProfile::expression('gender').' as gender'),
+            'people.full_name',
+            'people.whatsapp as phone',
+            'people.gender',
         ]) as $person) {
             $name = trim((string) $person->full_name) ?: '-';
             $branch = $branches[(int) $person->branch_id] ?? ['slug' => '', 'label' => 'Tanpa cabang'];

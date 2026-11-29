@@ -5,6 +5,8 @@ namespace Tests;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
+require_once __DIR__.'/Support/import_read_xlsx_sheets.php';
+
 abstract class TestCase extends BaseTestCase
 {
     protected function actingAsRecUser(string $username = 'tester', ?string $branch = 'kutisari', string $scope = 'pemuridan_cabang'): User

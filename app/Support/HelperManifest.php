@@ -29,7 +29,7 @@ class HelperManifest
     ];
 
     private const FILES = [
-        'cleanup_uploaded_entries', 'delete_photo_file_if_unused', 'delete_relative_upload_file', 'detect_file_mime_type',
+        'cleanup_uploaded_entries', 'delete_relative_upload_file', 'detect_file_mime_type',
         'format_file_size', 'is_upload_path', 'normalize_uploaded_file_items', 'rec_public_path', 'rec_runtime_path',
         'resolve_relative_upload_path', 'sanitize_file_name_component', 'sanitize_relative_upload_path',
         'secure_file_allowed_extensions', 'secure_file_extension', 'secure_file_inline_extensions',
@@ -40,30 +40,28 @@ class HelperManifest
         'append_branch_suffix', 'attach_people_tree_group_children', 'build_group_member_names',
         'build_msk_import_export_rows', 'build_msk_import_export_sheet_xml', 'build_people_tree_group_history_views',
         'build_people_tree_group_rows', 'build_pohon_pemuridan_dot_content', 'completed_msk_person_sources',
-        'create_msk_import_export_xlsx', 'default_discipleship_targets', 'dgv2_archive_group', 'dgv2_archive_person',
-        'dgv2_canonical_identity_source_id', 'dgv2_complete_group',
+        'create_msk_import_export_xlsx', 'default_discipleship_targets',
+        'dgv2_canonical_identity_source_id',
         'dgv2_effective_end_date', 'dgv2_empty_model', 'dgv2_find_identity', 'dgv2_groups_projection',
-        'dgv2_group_active_member_ids', 'dgv2_group_historical_member_ids', 'dgv2_identity_sources',
-        'dgv2_is_active_row', 'dgv2_is_current_period', 'dgv2_leave_group', 'dgv2_normalize_model',
-        'dgv2_payload_member_ids', 'dgv2_people_projection', 'dgv2_person_active_group_ids',
-        'dgv2_reactivate_group', 'dgv2_save_group', 'dgv2_save_person', 'dgv2_save_person_external',
-        'dgv2_save_person_single', 'dgv2_sync_group_leaderships', 'dgv2_sync_group_memberships',
+        'dgv2_identity_sources',
+        'dgv2_is_active_row', 'dgv2_is_current_period', 'dgv2_normalize_model',
+        'dgv2_people_projection',
         'dg_progress_min_share_times', 'discipleship_group_display_label', 'discipleship_group_stage_value',
         'discipleship_action_map', 'discipleship_page_map',
         'discipleship_person_sources', 'discipleship_stage_color', 'discipleship_unified_identity_key',
         'export_xlsx_column_ref', 'export_xlsx_inline_text', 'extract_member_photos', 'extract_msk_participant_photos',
         'filter_active_members', 'get_parent_ids',
         'import_build_header_map', 'import_is_blank_row', 'import_normalize_gender_value', 'import_normalize_month_strict',
-        'import_parse_msk_session_numbers', 'import_read_xlsx_sheets', 'import_row_value', 'import_sheet_name_key',
+        'import_parse_msk_session_numbers', 'import_row_value', 'import_sheet_name_key',
         'import_split_csv_tokens', 'import_xlsx_column_index_from_ref', 'import_xlsx_shared_string_text',
-        'index_by_id', 'is_member_active', 'is_photo_path_used_in_msk_classes', 'msk_is_complete',
+        'index_by_id', 'is_member_active', 'msk_is_complete',
         'normalize_dg_progress_value', 'normalize_discipleship_targets', 'normalize_group_member_names',
         'normalize_journey_bridge_status', 'normalize_member_gender_value',
         'normalize_member_status_value', 'normalize_month_value', 'normalize_msk_participant_status',
         'normalize_msk_session_numbers', 'normalize_sheet_cell_value', 'person_label', 'pohon_dot_attrs',
         'pohon_dot_group_label', 'pohon_dot_group_node_id', 'pohon_dot_group_stage', 'pohon_dot_id',
         'pohon_dot_person_label', 'pohon_dot_person_name', 'pohon_dot_primary_group_leader_name', 'pohon_dot_quote',
-        'temporary_model_id', 'upload_member_photo', 'upload_member_photos',
+        'upload_member_photo', 'upload_member_photos',
     ];
 
     private const PUBLIC_PORTAL = [
@@ -73,7 +71,7 @@ class HelperManifest
         'public_material_paths', 'public_material_previewable_extensions', 'public_material_session_number',
         'discipleship_group_display_label', 'discipleship_group_stage_value',
         'public_member_feedback_group_option_label', 'public_member_feedback_group_title',
-        'public_member_feedback_questions', 'normalize_public_member_feedback_session',
+        'public_member_feedback_questions',
     ];
 
     /** @return array<int, string> */

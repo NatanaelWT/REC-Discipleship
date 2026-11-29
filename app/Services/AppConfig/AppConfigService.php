@@ -127,8 +127,10 @@ class AppConfigService
                     ->pluck('value', 'key')
                     ->all(),
             );
-        } catch (Throwable) {
-            return self::$cachedValues = self::DEFAULTS;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return self::DEFAULTS;
         }
 
         $values = self::DEFAULTS;

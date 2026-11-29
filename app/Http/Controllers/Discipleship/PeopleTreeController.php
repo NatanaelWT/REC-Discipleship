@@ -30,11 +30,6 @@ class PeopleTreeController extends Controller
         PeopleTreePageData $pageData,
         CurrentDiscipleshipScope $scope,
     ): RedirectResponse|View {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         $data = [
             ...$pageData->forCurrentContext($request),
             'pageTitle' => 'Pohon Pemuridan',
@@ -81,41 +76,21 @@ class PeopleTreeController extends Controller
 
     public function handleFormAction(PeopleTreeActionRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->handleFormAction($request);
     }
 
     public function savePerson(SavePeopleTreePersonRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->savePerson($request);
     }
 
     public function deletePerson(DeletePeopleTreePersonRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->deletePerson($request);
     }
 
     public function saveGroup(SavePeopleTreeGroupRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->saveGroup($request);
     }
 
@@ -126,11 +101,6 @@ class PeopleTreeController extends Controller
 
     public function leavePersonGroup(LeavePeopleTreeGroupRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->leavePersonGroup($request);
     }
 
@@ -141,37 +111,17 @@ class PeopleTreeController extends Controller
 
     public function completeGroup(CompletePeopleTreeGroupRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->completeGroup($request);
     }
 
     public function reactivateGroup(ReactivatePeopleTreeGroupRequest $request, PeopleTreeWriter $writer): RedirectResponse
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->reactivateGroup($request);
     }
 
     public function exportDot(ExportPeopleTreeDotRequest $request, PeopleTreeWriter $writer): RedirectResponse|Response
     {
-        $redirect = $this->guardPageAccess($request);
-        if ($redirect !== null) {
-            return $redirect;
-        }
-
         return $writer->exportDot($request);
-    }
-
-    private function guardPageAccess(Request $request): ?RedirectResponse
-    {
-        return null;
     }
 
     private function tabBranchId(Request $request, CurrentDiscipleshipScope $scope): int|string|null

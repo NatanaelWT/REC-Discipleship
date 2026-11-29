@@ -147,7 +147,8 @@ class MemberFeedbackJournalController extends Controller
                 $journalData['notes'] = $notes;
                 DiscipleshipFeedback::query()->create($journalData);
             });
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
             session()->put('public_member_feedback_error', 'Jurnal umpan balik gagal disimpan. Coba ulangi lagi.');
 
             return redirect()->route('public.member-feedback.form', [

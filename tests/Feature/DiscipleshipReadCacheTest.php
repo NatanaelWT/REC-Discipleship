@@ -31,4 +31,34 @@ class DiscipleshipReadCacheTest extends TestCase
         $this->assertSame(2, $branchOneBuilds);
         $this->assertSame(1, $branchTwoBuilds);
     }
+
+    public function test_degraded_build_is_not_cached(): void
+    {
+        $cache = app(DiscipleshipReadCache::class);
+        $builds = 0;
+
+        $first = $cache->remember('degraded-test', [1], function () use ($cache, &$builds): string {
+            $builds++;
+            $cache->markDegraded();
+
+            return 'fallback';
+        });
+
+        $second = $cache->remember('degraded-test', [1], function () use (&$builds): string {
+            $builds++;
+
+            return 'recovered';
+        });
+
+        $third = $cache->remember('degraded-test', [1], function () use (&$builds): string {
+            $builds++;
+
+            return 'should-not-run';
+        });
+
+        $this->assertSame('fallback', $first);
+        $this->assertSame('recovered', $second);
+        $this->assertSame('recovered', $third);
+        $this->assertSame(2, $builds);
+    }
 }

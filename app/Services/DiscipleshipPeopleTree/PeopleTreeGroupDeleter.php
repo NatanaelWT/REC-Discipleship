@@ -91,14 +91,7 @@ class PeopleTreeGroupDeleter
         }
 
         $cleanup = function () use ($paths): void {
-            $usedPaths = [];
-            foreach (DiscipleshipMeetingReport::query()->get(['photos']) as $report) {
-                foreach ($report->photoItems() as $photo) {
-                    foreach (['path', 'web_path', 'thumbnail_path'] as $key) {
-                        $this->rememberMeetingPhotoPath($usedPaths, (string) ($photo[$key] ?? ''));
-                    }
-                }
-            }
+            $usedPaths = $this->usedMeetingPhotoPaths($paths);
 
             foreach ($paths as $path) {
                 if (! isset($usedPaths[$path])) {
@@ -114,5 +107,49 @@ class PeopleTreeGroupDeleter
         }
 
         DB::afterCommit($cleanup);
+    }
+
+    /**
+     * @param  array<int, string>  $candidatePaths
+     * @return array<string, true>
+     */
+    private function usedMeetingPhotoPaths(array $candidatePaths): array
+    {
+        $basenames = [];
+        foreach ($candidatePaths as $path) {
+            $name = basename($path);
+            if ($name !== '') {
+                $basenames[$name] = true;
+            }
+        }
+
+        if ($basenames === []) {
+            return [];
+        }
+
+        $usedPaths = [];
+        foreach (array_chunk(array_keys($basenames), 50) as $chunk) {
+            $reports = DiscipleshipMeetingReport::query()
+                ->select(['photos'])
+                ->whereNotNull('photos')
+                ->where('photos', '!=', '[]')
+                ->where(static function ($query) use ($chunk): void {
+                    foreach ($chunk as $basename) {
+                        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $basename).'%';
+                        $query->orWhere('photos', 'like', $like);
+                    }
+                })
+                ->get();
+
+            foreach ($reports as $report) {
+                foreach ($report->photoItems() as $photo) {
+                    foreach (['path', 'web_path', 'thumbnail_path'] as $key) {
+                        $this->rememberMeetingPhotoPath($usedPaths, (string) ($photo[$key] ?? ''));
+                    }
+                }
+            }
+        }
+
+        return $usedPaths;
     }
 }

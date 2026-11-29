@@ -97,7 +97,8 @@ class DiscipleshipPeopleXlsxWriter
             $completed = true;
 
             return $xlsxPath;
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
             $errorCode = 'export_failed';
 
             return null;

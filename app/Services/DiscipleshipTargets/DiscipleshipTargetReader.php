@@ -82,7 +82,8 @@ class DiscipleshipTargetReader
                     ])
                     ->all(),
             );
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
             $targetRows = [];
         }
 

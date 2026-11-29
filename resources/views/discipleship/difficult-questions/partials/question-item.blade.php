@@ -17,7 +17,7 @@
     </div>
   @endif
   @if ($canAnswerDifficultQuestions && $questionItem['id'] > 0)
-    <form method="post" action="{{ route('discipleship.difficult-questions.answer', $questionItem['model']) }}" class="form-grid difficult-question-answer-form">
+    <form method="post" action="{{ route('discipleship.difficult-questions.answer', $questionItem['id']) }}" class="form-grid difficult-question-answer-form">
       @csrf
       <input type="hidden" name="action" value="save_difficult_question_answer">
       <input type="hidden" name="id" value="{{ $questionItem['id'] }}">

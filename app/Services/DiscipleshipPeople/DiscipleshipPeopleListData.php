@@ -6,7 +6,6 @@ use App\Models\DiscipleshipGroupPerson;
 use App\Models\Person;
 use App\Services\Discipleship\CurrentDiscipleshipScope;
 use App\Services\Discipleship\DgProgressStateResolver;
-use App\Support\DiscipleshipPersonProfile;
 use App\Support\StableNameCursor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -42,13 +41,13 @@ class DiscipleshipPeopleListData
         $progress = $this->progressFilter($request);
         $limit = $this->limit($request);
         $cursor = StableNameCursor::decode($request->query('cursor'));
-        $nameExpression = StableNameCursor::normalizedExpression(DiscipleshipPersonProfile::expression('full_name'));
+        $nameExpression = StableNameCursor::normalizedExpression('people.full_name');
         $query = $this->filteredPeopleQuery($search, $progress)
             ->select([
                 'people.id',
                 'people.branch_id',
                 'people.status',
-                DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
+                'people.full_name',
                 DB::raw($nameExpression.' as cursor_name'),
             ])
             ->orderByRaw($nameExpression)
@@ -102,7 +101,7 @@ class DiscipleshipPeopleListData
                 'people.id',
                 'people.branch_id',
                 'people.status',
-                DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
+                'people.full_name',
             ]);
 
         foreach ($query->lazyById(500, 'people.id', 'id')->chunk(500) as $people) {
@@ -128,10 +127,8 @@ class DiscipleshipPeopleListData
 
     private function filteredPeopleQuery(string $search, string $progress): Builder
     {
-        $query = Person::query()->from('orang as people');
-        DiscipleshipPersonProfile::join($query);
-
-        $query
+        $query = Person::query()
+            ->from('orang as people')
             ->whereIn('people.branch_id', $this->scope->branchIds())
             ->where('people.status', 'active')
             ->where(function (Builder $condition): void {
@@ -151,7 +148,7 @@ class DiscipleshipPeopleListData
             });
 
         if ($search !== '') {
-            $query->whereRaw('LOWER('.DiscipleshipPersonProfile::expression('full_name').') LIKE ?', ['%'.$search.'%']);
+            $query->whereRaw('LOWER(people.full_name) LIKE ?', ['%'.$search.'%']);
         }
 
         $this->applyProgressFilter($query, $progress);
@@ -177,33 +174,12 @@ class DiscipleshipPeopleListData
 
         $completedStages = ['complete_dg1' => 1, 'complete_dg2' => 2, 'complete_dg3' => 3];
         if (isset($completedStages[$progress])) {
-            $rank = $completedStages[$progress];
-            $query->where(static function (Builder $completion) use ($rank): void {
-                $completion->whereExists(static function ($subquery) use ($rank): void {
-                    $subquery->selectRaw('1')->from('keanggotaan_kelompok_dg as filter_gp')
-                        ->whereColumn('filter_gp.person_id', 'people.id')
-                        ->whereColumn('filter_gp.branch_id', 'people.branch_id')
-                        ->where('filter_gp.role', 'member')
-                        ->where(function ($condition) use ($rank): void {
-                            if ($rank === 1) {
-                                $condition->whereIn('filter_gp.stage', ['DG 2', 'DG 3'])
-                                    ->orWhere(fn ($q) => $q->where('filter_gp.stage', 'DG 1')->whereIn('filter_gp.end_reason', ['continued_to_child_group', 'group_completed', 'stage_transition']));
-                            } elseif ($rank === 2) {
-                                $condition->where('filter_gp.stage', 'DG 3')
-                                    ->orWhere(fn ($q) => $q->where('filter_gp.stage', 'DG 2')->whereIn('filter_gp.end_reason', ['continued_to_child_group', 'group_completed', 'stage_transition']));
-                            } else {
-                                $condition->where('filter_gp.stage', 'DG 3')->whereIn('filter_gp.end_reason', ['continued_to_child_group', 'group_completed', 'stage_transition']);
-                            }
-                        });
-                });
-                $stages = $rank === 1 ? ['DG 1', 'DG 2', 'DG 3'] : ($rank === 2 ? ['DG 2', 'DG 3'] : ['DG 3']);
-                $completion->orWhereExists(static function ($subquery) use ($stages): void {
-                    $subquery->selectRaw('1')->from('dg_manual as manual_journey')
-                        ->whereColumn('manual_journey.person_id', 'people.id')
-                        ->whereColumn('manual_journey.branch_id', 'people.branch_id')
-                        ->whereIn('manual_journey.stage', $stages);
-                });
-            });
+            DgProgressStateResolver::applyCompletedStageFilter(
+                $query,
+                'people.id',
+                'people.branch_id',
+                $completedStages[$progress],
+            );
         }
     }
 
@@ -214,12 +190,13 @@ class DiscipleshipPeopleListData
     private function rows(Collection $people): Collection
     {
         $personIds = $people->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-        $groupPeople = $this->groupPeople($personIds);
+        $groupPeopleByPerson = $this->groupPeople($personIds)
+            ->groupBy(static fn (DiscipleshipGroupPerson $row): int => (int) $row->person_id);
         $branchOptions = $this->scope->optionsById();
 
-        return $people->map(function (Person $person) use ($groupPeople, $branchOptions): array {
+        return $people->map(function (Person $person) use ($groupPeopleByPerson, $branchOptions): array {
             $personId = (int) $person->id;
-            $links = $groupPeople->where('person_id', $personId);
+            $links = $groupPeopleByPerson->get($personId, collect());
             $isLeader = $links->contains(static fn (DiscipleshipGroupPerson $row): bool => $row->role !== 'member' && $row->status === 'active' && $row->ended_on === null);
             $progress = $this->progressStateResolver->resolve($links);
             $tokens = $progress['filters'];
@@ -368,32 +345,13 @@ class DiscipleshipPeopleListData
 
     private function completedStageExistsSql(int $rank): string
     {
-        $reasons = "'continued_to_child_group', 'group_completed', 'stage_transition'";
-        $groupCondition = match ($rank) {
-            1 => "filter_count_gp.stage IN ('DG 2', 'DG 3') OR (filter_count_gp.stage = 'DG 1' AND filter_count_gp.end_reason IN ({$reasons}))",
-            2 => "filter_count_gp.stage = 'DG 3' OR (filter_count_gp.stage = 'DG 2' AND filter_count_gp.end_reason IN ({$reasons}))",
-            default => "filter_count_gp.stage = 'DG 3' AND filter_count_gp.end_reason IN ({$reasons})",
-        };
-
-        $sql = "EXISTS (
-            SELECT 1
-            FROM keanggotaan_kelompok_dg AS filter_count_gp
-            WHERE filter_count_gp.person_id = filtered_people.id
-              AND filter_count_gp.branch_id = filtered_people.branch_id
-              AND filter_count_gp.role = 'member'
-              AND ({$groupCondition})
-        )";
-
-        $manualStages = $rank === 1 ? "'DG 1', 'DG 2', 'DG 3'" : ($rank === 2 ? "'DG 2', 'DG 3'" : "'DG 3'");
-        $sql .= " OR EXISTS (
-            SELECT 1
-            FROM dg_manual AS manual_count_journey
-            WHERE manual_count_journey.person_id = filtered_people.id
-              AND manual_count_journey.branch_id = filtered_people.branch_id
-              AND manual_count_journey.stage IN ({$manualStages})
-        )";
-
-        return '('.$sql.')';
+        return DgProgressStateResolver::completedStageExistsSql(
+            'filtered_people.id',
+            'filtered_people.branch_id',
+            $rank,
+            'filter_count_gp',
+            'manual_count_journey',
+        );
     }
 
     private function manualGroupPeople(array $personIds)

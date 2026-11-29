@@ -89,7 +89,8 @@ function write_msk_import_export_sheet_file(iterable $participants, string &$err
         $success = true;
 
         return $worksheetPath;
-    } catch (Throwable) {
+    } catch (Throwable $exception) {
+        report($exception);
         $errorCode = 'export_failed';
 
         return null;

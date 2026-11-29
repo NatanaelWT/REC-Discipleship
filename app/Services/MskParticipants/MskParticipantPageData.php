@@ -163,21 +163,31 @@ class MskParticipantPageData
             ->map($this->participantViewRow(...))
             ->values()
             ->all();
+        $pageParticipantsById = index_by_id($pageParticipants);
         $selectedParticipants = [];
         $resolvedSelectedIds = [];
+        $missingSelectedIds = [];
         foreach (array_unique(array_filter([$editId, $requestedViewId])) as $selectedId) {
-            if (! ctype_digit((string) $selectedId)) {
+            $selectedKey = (string) $selectedId;
+            if (! ctype_digit($selectedKey)) {
                 continue;
             }
-            $selected = Person::query()
+            if (isset($pageParticipantsById[$selectedKey])) {
+                $selectedParticipants[$selectedKey] = $pageParticipantsById[$selectedKey];
+                $resolvedSelectedIds[$selectedKey] = $selectedKey;
+                continue;
+            }
+            $missingSelectedIds[] = (int) $selectedKey;
+        }
+        if ($missingSelectedIds !== []) {
+            foreach (Person::query()
                 ->select(Person::VIEW_COLUMNS)
                 ->whereIn('branch_id', $branchIds)
-                ->whereKey((int) $selectedId)
-                ->first();
-            if ($selected instanceof Person) {
+                ->whereIn('id', $missingSelectedIds)
+                ->get() as $selected) {
                 $resolvedId = (string) $selected->getKey();
                 $selectedParticipants[$resolvedId] = $this->participantViewRow($selected);
-                $resolvedSelectedIds[(string) $selectedId] = $resolvedId;
+                $resolvedSelectedIds[$resolvedId] = $resolvedId;
             }
         }
         if ($search !== '' && $totalParticipantsFiltered === 1 && count($pageParticipants) === 1) {
@@ -193,7 +203,7 @@ class MskParticipantPageData
                 }
             }
         }
-        $participantsById = array_merge(index_by_id($pageParticipants), $selectedParticipants);
+        $participantsById = array_merge($pageParticipantsById, $selectedParticipants);
         $resolvedEditId = $editId !== '' ? (string) ($resolvedSelectedIds[$editId] ?? $editId) : '';
         $resolvedViewId = $requestedViewId !== '' ? (string) ($resolvedSelectedIds[$requestedViewId] ?? $requestedViewId) : '';
         $editParticipant = $resolvedEditId !== '' ? ($participantsById[$resolvedEditId] ?? null) : null;
@@ -202,8 +212,9 @@ class MskParticipantPageData
                 continue;
             }
             $selectedId = (string) ($selectedParticipant['id'] ?? '');
-            if ($selectedId !== '' && ! isset(index_by_id($pageParticipants)[$selectedId])) {
+            if ($selectedId !== '' && ! isset($pageParticipantsById[$selectedId])) {
                 array_unshift($pageParticipants, $selectedParticipant);
+                $pageParticipantsById[$selectedId] = $selectedParticipant;
             }
         }
 

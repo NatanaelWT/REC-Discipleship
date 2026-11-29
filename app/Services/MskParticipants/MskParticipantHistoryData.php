@@ -20,7 +20,7 @@ class MskParticipantHistoryData
         return DiscipleshipGroupPerson::query()
             ->where('person_id', $personId)
             ->whereNotNull('discipleship_group_id')
-            ->whereRaw('LOWER(TRIM(status)) = ?', ['active'])
+            ->where('status', 'active')
             ->whereNull('ended_on')
             ->exists();
     }
@@ -94,16 +94,20 @@ class MskParticipantHistoryData
             DiscipleshipPersonProfile::namesByPersonIds($relatedPersonIds),
         );
 
+        $targetLinksByPerson = $targetLinks->groupBy(static fn (DiscipleshipGroupPerson $row): int => (int) $row->person_id);
+        $allGroupLinksByGroup = $allGroupLinks->groupBy(static fn (DiscipleshipGroupPerson $row): int => (int) $row->discipleship_group_id);
+        $validPersonIdMap = array_fill_keys($validPersonIds, true);
+
         foreach ($participantPersonIds as $participantId => $personId) {
-            if (! in_array($personId, $validPersonIds, true)) {
+            if (! isset($validPersonIdMap[$personId])) {
                 continue;
             }
-            $personLinks = $targetLinks->where('person_id', $personId);
+            $personLinks = $targetLinksByPerson->get($personId, collect());
             $histories[$participantId] = $this->history(
                 $personId,
                 $personLinks,
                 $groups,
-                $allGroupLinks,
+                $allGroupLinksByGroup,
                 $names,
                 $this->externalContextBranchId($personId, $targetPeople, $branchIds),
             );
@@ -178,7 +182,7 @@ class MskParticipantHistoryData
             $personId,
             $targetLinks,
             $groups,
-            $allGroupLinks,
+            $allGroupLinks->groupBy(static fn (DiscipleshipGroupPerson $row): int => (int) $row->discipleship_group_id),
             $names,
             $externalContextBranchId,
         );
@@ -218,7 +222,7 @@ class MskParticipantHistoryData
     /**
      * @param  Collection<int, DiscipleshipGroupPerson>  $personLinks
      * @param  Collection<int, DiscipleshipGroup>  $groups
-     * @param  Collection<int, DiscipleshipGroupPerson>  $allGroupLinks
+     * @param  Collection<int, Collection<int, DiscipleshipGroupPerson>>  $allGroupLinksByGroup
      * @param  array<int, string>  $names
      * @return array<string, mixed>
      */
@@ -226,7 +230,7 @@ class MskParticipantHistoryData
         int $personId,
         Collection $personLinks,
         Collection $groups,
-        Collection $allGroupLinks,
+        Collection $allGroupLinksByGroup,
         array $names,
         int $externalContextBranchId,
     ): array {
@@ -243,7 +247,7 @@ class MskParticipantHistoryData
             $stage = normalize_dg_progress_value((string) ($link->stage ?? $group?->stage));
             $active = $this->isActive($link->status, $link->ended_on);
             $role = strtolower(trim((string) $link->role));
-            $groupLinks = $allGroupLinks->where('discipleship_group_id', $groupId);
+            $groupLinks = $allGroupLinksByGroup->get($groupId, collect());
             $labelLeader = $isManual
                 ? null
                 : $groupLinks

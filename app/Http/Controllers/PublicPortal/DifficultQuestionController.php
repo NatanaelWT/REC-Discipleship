@@ -44,7 +44,9 @@ class DifficultQuestionController extends Controller
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
+
             return redirect()->route('public.difficult-question.submit', ['error' => 'save_failed']);
         }
 

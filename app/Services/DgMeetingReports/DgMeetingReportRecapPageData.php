@@ -7,7 +7,6 @@ use App\Models\DiscipleshipGroupPerson;
 use App\Models\DiscipleshipMeetingReport;
 use App\Models\Person;
 use App\Services\Discipleship\DiscipleshipReadCache;
-use App\Support\DiscipleshipPersonProfile;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -89,10 +88,8 @@ class DgMeetingReportRecapPageData
         $people = [];
         $branchIds = branch_ids_from_slugs($branchCodes);
         try {
-            $query = Person::query()->from('orang as people');
-            DiscipleshipPersonProfile::join($query);
-
-            $records = $query
+            $records = Person::query()
+                ->from('orang as people')
                 ->where(function ($query) use ($branchIds, $extraPersonIds): void {
                     $query->whereIn('people.branch_id', $branchIds);
                     if ($extraPersonIds !== []) {
@@ -107,11 +104,13 @@ class DgMeetingReportRecapPageData
                     'people.notes',
                     'people.created_at',
                     'people.updated_at',
-                    DB::raw(DiscipleshipPersonProfile::expression('full_name').' as full_name'),
-                    DB::raw(DiscipleshipPersonProfile::expression('phone').' as phone'),
-                    DB::raw(DiscipleshipPersonProfile::expression('gender').' as gender'),
+                    'people.full_name',
+                    'people.whatsapp as phone',
+                    'people.gender',
                 ]);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return [];
         }
         $singleContextBranchCode = count($branchCodes) === 1 ? normalize_user_branch((string) $branchCodes[0]) : '';
@@ -169,7 +168,9 @@ class DgMeetingReportRecapPageData
                 ->where('status', 'active')
                 ->orderBy('id')
                 ->get(['id', 'branch_id', 'status', 'stage', 'created_at', 'updated_at']);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return [];
         }
         $rows = [];
@@ -228,7 +229,9 @@ class DgMeetingReportRecapPageData
                 ->whereIn('branch_id', branch_ids_from_slugs($branchCodes))
                 ->orderBy('id')
                 ->get(['id', 'branch_id', 'discipleship_group_id', 'person_id', 'role', 'stage', 'status', 'started_on', 'ended_on', 'end_reason']);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return [$leaderships, $memberships];
         }
 
@@ -373,7 +376,9 @@ class DgMeetingReportRecapPageData
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->get();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            $this->cache->markDegraded($exception);
+
             return [];
         }
 
