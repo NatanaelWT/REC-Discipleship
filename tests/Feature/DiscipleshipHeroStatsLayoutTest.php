@@ -26,8 +26,6 @@ class DiscipleshipHeroStatsLayoutTest extends TestCase
         $bladeIncludePages = [
             resource_path('views/discipleship/groups/index.blade.php'),
             resource_path('views/discipleship/people-list/index.blade.php'),
-        ];
-        $renderedPartialPages = [
             resource_path('views/discipleship/spiritual-journey/index.blade.php'),
             resource_path('views/discipleship/meeting-reports/recap.blade.php'),
             resource_path('views/discipleship/msk-participants/index.blade.php'),
@@ -39,15 +37,9 @@ class DiscipleshipHeroStatsLayoutTest extends TestCase
             $this->assertStringContainsString("@include('discipleship.partials.page-header'", $source);
         }
 
-        foreach ($renderedPartialPages as $path) {
-            $source = file_get_contents($path);
-            $this->assertIsString($source);
-            $this->assertStringContainsString("view('discipleship.partials.page-header'", $source);
-        }
-
         $allSources = implode("\n", array_map(
             static fn (string $path): string => (string) file_get_contents($path),
-            [...$bladeIncludePages, ...$renderedPartialPages],
+            $bladeIncludePages,
         ));
         $this->assertStringNotContainsString('groups-hero-card', $allSources);
         $this->assertStringNotContainsString('people-hero-card', $allSources);

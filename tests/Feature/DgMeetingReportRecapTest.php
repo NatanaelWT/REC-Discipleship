@@ -51,6 +51,40 @@ class DgMeetingReportRecapTest extends TestCase
         );
     }
 
+    public function test_dg_report_recap_detail_endpoint_serves_group_month_and_date_on_demand(): void
+    {
+        $this->createTables();
+        $ids = $this->seedReport();
+        $this->actingAsRecUser();
+
+        $indexResponse = $this->get('/pemuridan/laporan-dg')->assertOk();
+        $indexResponse->assertSee('data-dg-recap-detail-url="'.route('discipleship.reports-recap.detail').'"', false);
+        $indexResponse->assertDontSee('<template data-dg-recap-', false);
+
+        $groupDetail = $this->getJson('/pemuridan/laporan-dg/detail?scope=group&key=id:'.$ids['group_id'])
+            ->assertOk()
+            ->assertJsonPath('title', 'Laporan Kelompok - Pemimpin Test')
+            ->assertJsonPath('meta', 'DG 1 | Anggota');
+        $groupHtml = (string) $groupDetail->json('html');
+        $this->assertStringContainsString('Materi Test', $groupHtml);
+        $this->assertStringContainsString('Persiapan Materi', $groupHtml);
+        $this->assertStringContainsString('8 / 10', $groupHtml);
+        $this->assertStringContainsString('Alasan: Sakit', $groupHtml);
+
+        $monthDetail = $this->getJson('/pemuridan/laporan-dg/detail?scope=month&key=2026-06')
+            ->assertOk()
+            ->assertJsonPath('title', 'Laporan Bulan Juni 2026');
+        $this->assertStringContainsString('Materi Test', (string) $monthDetail->json('html'));
+
+        $dateDetail = $this->getJson('/pemuridan/laporan-dg/detail?scope=date&key=2026-06-01')
+            ->assertOk()
+            ->assertJsonPath('title', 'Laporan Tanggal Senin, 1 Juni 2026');
+        $this->assertStringContainsString('Materi Test', (string) $dateDetail->json('html'));
+
+        $this->getJson('/pemuridan/laporan-dg/detail?scope=invalid&key=2026-06-01')->assertNotFound();
+        $this->getJson('/pemuridan/laporan-dg/detail?scope=group&key=id:999999')->assertNotFound();
+    }
+
     public function test_dg_report_recap_only_displays_active_groups_and_their_reports(): void
     {
         $this->createTables();

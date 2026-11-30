@@ -17,6 +17,7 @@ class DgMeetingReportRecapPageData
     public function __construct(
         private readonly DiscipleshipReadCache $cache,
         private readonly CurrentDiscipleshipScope $scope,
+        private readonly DgMeetingReportRecapViewModel $viewModel,
     ) {}
 
     /**
@@ -30,17 +31,32 @@ class DgMeetingReportRecapPageData
         $data = $this->cache->remember('meeting-report-recap', [...$branchCodes, $centralReadOnly ? 'central' : 'branch'], function () use ($branchCodes, $centralReadOnly, $branchLabels): array {
             [$leadershipsByGroup, $membershipsByGroup] = $this->groupPeopleByGroup($branchCodes);
             $people = $this->people($branchCodes, $centralReadOnly, $branchLabels, $this->personIdsFromGroupPeople($leadershipsByGroup, $membershipsByGroup));
+            $peopleList = array_values($people);
+            $groups = $this->groups($branchCodes, $centralReadOnly, $branchLabels, $people, $leadershipsByGroup, $membershipsByGroup);
+            $reports = $this->reports($branchCodes, $centralReadOnly, $branchLabels, $people);
 
             return [
                 'page' => 'dg_reports_recap',
-                'people' => array_values($people),
-                'groups' => $this->groups($branchCodes, $centralReadOnly, $branchLabels, $people, $leadershipsByGroup, $membershipsByGroup),
-                'dgMeetingReports' => $this->reports($branchCodes, $centralReadOnly, $branchLabels, $people),
+                'people' => $peopleList,
+                'groups' => $groups,
+                'dgMeetingReports' => $reports,
+                'recap' => $this->viewModel->build($peopleList, $groups, $reports),
             ];
         });
         $data['settings'] = ['church_name' => app_church_name()];
 
         return $data;
+    }
+
+    /**
+     * @return array{title: string, meta: string, rows: array<int, array<string, mixed>>, empty_message: string}|null
+     */
+    public function detailForCurrentContext(Request $request, string $scope, string $key): ?array
+    {
+        $data = $this->forCurrentContext($request);
+        $recap = is_array($data['recap'] ?? null) ? $data['recap'] : [];
+
+        return $this->viewModel->detail($recap, $scope, $key);
     }
 
     /**

@@ -154,38 +154,14 @@ function render_alert(string $tone, string $message): void
     echo '<div class="alert '.h($tone).'">'.h($message)."</div>\n";
 }
 
-function render_condition_alerts(array $alerts): void
+function render_pemuridan_import_feedback(?array $query = null): void
 {
-    foreach ($alerts as $alert) {
-        if (empty($alert['when'])) {
-            continue;
-        }
-        $message = trim((string) ($alert['message'] ?? ''));
-        if ($message === '') {
-            continue;
-        }
-        $tone = trim((string) ($alert['tone'] ?? 'success'));
-        render_alert($tone !== '' ? $tone : 'success', $message);
-    }
-}
-
-function render_mapped_error_alert(string $errorCode, array $errorMessages, string $tone = 'danger'): bool
-{
-    if ($errorCode === '' || ! isset($errorMessages[$errorCode])) {
-        return false;
-    }
-    render_alert($tone, (string) $errorMessages[$errorCode]);
-
-    return true;
-}
-
-function render_pemuridan_import_feedback(): void
-{
-    $error = trim((string) ($_GET['error'] ?? ''));
-    if ($error === '' && isset($_GET['imported'])) {
-        $importMskInserted = max(0, (int) ($_GET['import_msk_inserted'] ?? 0));
-        $importMskUpdated = max(0, (int) ($_GET['import_msk_updated'] ?? 0));
-        $importMskUnchanged = max(0, (int) ($_GET['import_msk_unchanged'] ?? 0));
+    $params = $query ?? request()->query->all();
+    $error = trim((string) ($params['error'] ?? ''));
+    if ($error === '' && array_key_exists('imported', $params)) {
+        $importMskInserted = max(0, (int) ($params['import_msk_inserted'] ?? 0));
+        $importMskUpdated = max(0, (int) ($params['import_msk_updated'] ?? 0));
+        $importMskUnchanged = max(0, (int) ($params['import_msk_unchanged'] ?? 0));
         $importSummary = 'Import selesai. Kelas MSK: '.$importMskInserted.' ditambah, '
             .$importMskUpdated.' diperbarui, '.$importMskUnchanged.' tidak berubah.';
         render_alert('success', $importSummary);
@@ -215,8 +191,8 @@ function render_pemuridan_import_feedback(): void
     ];
     if ($error !== '') {
         $message = $errorMessages[$error] ?? 'Import data kelas MSK gagal. Tidak ada perubahan yang disimpan.';
-        $importErrorCount = max(0, (int) ($_GET['import_error_count'] ?? 0));
-        $importPreview = trim((string) ($_GET['import_error_preview'] ?? ''));
+        $importErrorCount = max(0, (int) ($params['import_error_count'] ?? 0));
+        $importPreview = trim((string) ($params['import_error_preview'] ?? ''));
         if ($importErrorCount > 0) {
             $message .= ' Ditemukan '.$importErrorCount.' error.';
         }

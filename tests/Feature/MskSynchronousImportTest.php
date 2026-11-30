@@ -539,16 +539,13 @@ class MskSynchronousImportTest extends TestCase
     /** @param array<string,string> $query */
     private function renderFeedback(array $query): string
     {
-        $previous = $_GET;
-        $_GET = $query;
         ob_start();
         try {
-            render_pemuridan_import_feedback();
+            render_pemuridan_import_feedback($query);
 
             return (string) ob_get_contents();
         } finally {
             ob_end_clean();
-            $_GET = $previous;
         }
     }
 

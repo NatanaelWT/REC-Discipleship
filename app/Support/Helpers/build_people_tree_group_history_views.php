@@ -38,18 +38,6 @@ function build_people_tree_group_history_views(array $model, array $peopleById, 
         $leadershipsByGroupId[$groupId][] = $leadershipRow;
     }
 
-    $multiplicationsBySourceGroupId = [];
-    foreach (($model['group_multiplications'] ?? []) as $multiplicationRow) {
-        if (! is_array($multiplicationRow)) {
-            continue;
-        }
-        $sourceGroupId = trim((string) ($multiplicationRow['source_group_id'] ?? ''));
-        if ($sourceGroupId === '') {
-            continue;
-        }
-        $multiplicationsBySourceGroupId[$sourceGroupId][] = $multiplicationRow;
-    }
-
     $reportsByGroupId = [];
     foreach ($dgMeetingReports as $reportRow) {
         if (! is_array($reportRow)) {
@@ -69,11 +57,8 @@ function build_people_tree_group_history_views(array $model, array $peopleById, 
     };
     $textLabel = static function (string $value, string $fallback = '-'): string {
         $value = trim($value);
-        if ($value === '') {
-            return $fallback;
-        }
 
-        return ucwords(str_replace('_', ' ', $value));
+        return $value !== '' ? ucwords(str_replace('_', ' ', $value)) : $fallback;
     };
     $groupStatusLabel = static function (string $status): string {
         $status = strtolower(trim($status));
@@ -86,76 +71,158 @@ function build_people_tree_group_history_views(array $model, array $peopleById, 
 
         return 'Aktif';
     };
-    $dateRangeLabel = static function (string $startDate, string $endDate): string {
-        $startDate = normalize_ymd_date($startDate);
-        $endDate = normalize_ymd_date($endDate);
+    $reasonLabel = static function (string $reason): string {
+        $reason = trim($reason);
+
+        return match ($reason) {
+            'continued_to_child_group' => 'Kelompok selesai, lanjut ke kelompok berikutnya',
+            'group_archived' => 'Kelompok diarsipkan',
+            'group_completed' => 'Kelompok selesai',
+            'stage_transition' => 'Transisi tahap',
+            'removed_from_group' => 'Dikeluarkan dari kelompok',
+            'moved_group' => 'Pindah kelompok',
+            'left_group' => 'Keluar dari kelompok',
+            default => $reason !== '' ? ucwords(str_replace('_', ' ', $reason)) : '-',
+        };
+    };
+    $compactDateLabel = static function (array $row): string {
+        $startDate = normalize_ymd_date((string) ($row['start_date'] ?? ''));
+        $endDate = normalize_ymd_date((string) ($row['end_date'] ?? ''));
         if ($startDate === '' && $endDate === '') {
             return '-';
         }
-        $startLabel = $startDate !== '' ? format_indo_date($startDate) : '-';
-        $endLabel = $endDate !== '' ? format_indo_date($endDate) : 'Sekarang';
-        if ($startDate !== '' && $endDate !== '' && $startDate === $endDate) {
-            return $startLabel;
-        }
+        $startLabel = $startDate !== '' ? format_short_indo_date($startDate) : '-';
+        $endLabel = $endDate !== '' ? format_short_indo_date($endDate) : 'Sekarang';
 
-        return $startLabel.' - '.$endLabel;
+        return $startDate !== '' && $endDate !== '' && $startDate === $endDate
+            ? $startLabel
+            : $startLabel.' - '.$endLabel;
     };
-    $reasonLabel = static function (string $reason): string {
-        $reason = trim($reason);
-        if ($reason === 'continued_to_child_group') {
-            return 'Kelompok selesai, lanjut ke kelompok berikutnya';
-        }
-        if ($reason === 'group_archived') {
-            return 'Kelompok diarsipkan';
-        }
-        if ($reason === 'group_completed') {
-            return 'Kelompok selesai';
-        }
-        if ($reason === 'stage_transition') {
-            return 'Transisi tahap';
-        }
-        if ($reason === 'removed_from_group') {
-            return 'Dikeluarkan dari kelompok';
-        }
-        if ($reason === 'moved_group') {
-            return 'Pindah kelompok';
-        }
-        if ($reason === 'left_group') {
-            return 'Keluar dari kelompok';
+    $rosterMetaLabel = static function (array $parts): string {
+        $filtered = [];
+        foreach ($parts as $part) {
+            $part = trim((string) $part);
+            if ($part !== '') {
+                $filtered[] = $part;
+            }
         }
 
-        return $reason !== '' ? ucwords(str_replace('_', ' ', $reason)) : '-';
+        return implode(' - ', $filtered);
+    };
+    $rosterSortToken = static function (array $row): string {
+        $endDate = normalize_ymd_date((string) ($row['end_date'] ?? ''));
+        $startDate = normalize_ymd_date((string) ($row['start_date'] ?? ''));
+        $updatedAt = trim((string) ($row['updated_at'] ?? ''));
+        $createdAt = trim((string) ($row['created_at'] ?? ''));
+        $rowId = trim((string) ($row['id'] ?? ''));
+        $rowId = ctype_digit($rowId) ? str_pad($rowId, 12, '0', STR_PAD_LEFT) : $rowId;
+
+        return implode('|', [$endDate, $startDate, $updatedAt, $createdAt, $rowId]);
+    };
+    $dedupeRosterRows = static function (array $rows, string $personKey) use ($rosterSortToken): array {
+        $selectedByPersonId = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $personId = trim((string) ($row[$personKey] ?? ''));
+            if ($personId === '') {
+                continue;
+            }
+            if (! isset($selectedByPersonId[$personId])) {
+                $selectedByPersonId[$personId] = $row;
+                continue;
+            }
+            $candidateActive = dgv2_is_current_period($row);
+            $selectedActive = dgv2_is_current_period($selectedByPersonId[$personId]);
+            if ($candidateActive && ! $selectedActive) {
+                $selectedByPersonId[$personId] = $row;
+                continue;
+            }
+            if ($candidateActive === $selectedActive && strcmp($rosterSortToken($row), $rosterSortToken($selectedByPersonId[$personId])) >= 0) {
+                $selectedByPersonId[$personId] = $row;
+            }
+        }
+
+        return array_values($selectedByPersonId);
+    };
+    $normalizeReportPersonNames = static function (mixed $value): array {
+        if (is_string($value)) {
+            $value = trim($value);
+            if ($value === '') {
+                return [];
+            }
+            $value = explode(',', $value);
+        }
+        if (! is_array($value)) {
+            return [];
+        }
+        $names = [];
+        foreach ($value as $row) {
+            $name = is_array($row)
+                ? trim((string) ($row['name'] ?? $row['full_name'] ?? $row['label'] ?? ''))
+                : trim((string) $row);
+            if ($name !== '' && ! in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    };
+    $reportPersonNames = static function (mixed $personIds, mixed $fallbackNames = []) use ($personName, $normalizeReportPersonNames): string {
+        $names = [];
+        if (is_array($personIds)) {
+            foreach ($personIds as $personId) {
+                $personId = trim((string) $personId);
+                if ($personId === '') {
+                    continue;
+                }
+                $name = $personName($personId);
+                if ($name !== '-' && ! in_array($name, $names, true)) {
+                    $names[] = $name;
+                }
+            }
+        }
+        foreach ($normalizeReportPersonNames($fallbackNames) as $name) {
+            if (! in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+
+        return $names !== [] ? implode(', ', $names) : '-';
+    };
+    $isTruthy = static fn (mixed $value): bool => in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes', 'ya'], true);
+    $stagePillClass = static fn (string $stage): string => match (normalize_dg_progress_value($stage)) {
+        'DG 1' => 'is-dg1',
+        'DG 2' => 'is-dg2',
+        'DG 3' => 'is-dg3',
+        default => 'is-neutral',
     };
 
     $views = [];
     foreach ($groupsById as $groupId => $groupRow) {
         $groupStatus = strtolower(trim((string) ($groupRow['status'] ?? 'active')));
-        $groupStage = discipleship_group_stage_value($groupRow);
-        if ($groupStage === '') {
-            $groupStage = 'DG 1';
-        }
+        $groupStage = discipleship_group_stage_value($groupRow) ?: 'DG 1';
         $groupNotes = trim((string) ($groupRow['notes'] ?? ''));
 
         $leadershipRows = $leadershipsByGroupId[$groupId] ?? [];
         usort($leadershipRows, static function (array $a, array $b): int {
             $dateA = trim((string) ($a['start_date'] ?? $a['created_at'] ?? ''));
             $dateB = trim((string) ($b['start_date'] ?? $b['created_at'] ?? ''));
-            if ($dateA !== $dateB) {
-                return strcmp($dateA, $dateB);
-            }
 
-            return strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? ''));
+            return $dateA !== $dateB
+                ? strcmp($dateA, $dateB)
+                : strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? ''));
         });
 
         $membershipRows = $membershipsByGroupId[$groupId] ?? [];
         usort($membershipRows, static function (array $a, array $b): int {
             $dateA = trim((string) ($a['start_date'] ?? $a['created_at'] ?? ''));
             $dateB = trim((string) ($b['start_date'] ?? $b['created_at'] ?? ''));
-            if ($dateA !== $dateB) {
-                return strcmp($dateA, $dateB);
-            }
 
-            return strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? ''));
+            return $dateA !== $dateB
+                ? strcmp($dateA, $dateB)
+                : strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? ''));
         });
 
         $leaderNames = [];
@@ -175,58 +242,110 @@ function build_people_tree_group_history_views(array $model, array $peopleById, 
             'leader_name' => $leaderNames[0] ?? '',
         ]);
 
-        $memberNames = [];
-        foreach ($membershipRows as $membershipRow) {
+        $leadershipItems = [];
+        foreach ($dedupeRosterRows($leadershipRows, 'leader_person_id') as $leadershipRow) {
+            $leaderPersonId = trim((string) ($leadershipRow['leader_person_id'] ?? ''));
+            $role = $textLabel((string) ($leadershipRow['role'] ?? 'leader'));
+            $isActive = dgv2_is_current_period($leadershipRow);
+            $reasonChange = trim((string) ($leadershipRow['reason_change'] ?? ''));
+            $leadershipItems[] = [
+                'name' => $personName($leaderPersonId),
+                'meta' => $rosterMetaLabel([$role, $isActive ? 'Aktif' : '', $compactDateLabel($leadershipRow)]),
+                'note' => $reasonChange !== '' ? $reasonLabel($reasonChange) : '',
+            ];
+        }
+
+        $membershipItems = [];
+        foreach ($dedupeRosterRows($membershipRows, 'person_id') as $membershipRow) {
             $memberPersonId = trim((string) ($membershipRow['person_id'] ?? ''));
-            if ($memberPersonId === '') {
-                continue;
-            }
-            $label = $personName($memberPersonId);
-            if ($label !== '-' && ! in_array($label, $memberNames, true)) {
-                $memberNames[] = $label;
-            }
-        }
-
-        $sourceGroupName = '-';
-        $sourceGroupId = trim((string) ($groupRow['parent_group_id'] ?? ''));
-        if ($sourceGroupId !== '' && isset($groupsById[$sourceGroupId])) {
-            $sourceGroupName = discipleship_group_display_label([
-                'progress' => discipleship_group_stage_value($groupsById[$sourceGroupId]) ?: 'DG 1',
-            ]);
-        }
-
-        $continuedGroups = [];
-        foreach (($multiplicationsBySourceGroupId[$groupId] ?? []) as $multiplicationRow) {
-            $newGroupId = trim((string) ($multiplicationRow['new_group_id'] ?? ''));
-            if ($newGroupId === '') {
-                continue;
-            }
-            $newGroupRow = $groupsById[$newGroupId] ?? [];
-            $newGroupStage = discipleship_group_stage_value($newGroupRow);
-            if ($newGroupStage === '') {
-                $newGroupStage = 'DG 1';
-            }
-            $continuedGroups[] = [
-                'name' => discipleship_group_display_label(['progress' => $newGroupStage]),
-                'stage' => $newGroupStage,
-                'date' => $dateRangeLabel((string) ($multiplicationRow['start_date'] ?? ''), ''),
+            $stage = normalize_dg_progress_value((string) ($membershipRow['stage'] ?? ''));
+            $role = $textLabel((string) ($membershipRow['role'] ?? 'anggota'));
+            $isActive = dgv2_is_current_period($membershipRow);
+            $reasonEnd = trim((string) ($membershipRow['reason_end'] ?? ''));
+            $membershipItems[] = [
+                'name' => $personName($memberPersonId),
+                'meta' => $rosterMetaLabel([$stage, $role, $isActive ? 'Masih aktif' : '', $compactDateLabel($membershipRow)]),
+                'note' => $reasonEnd !== '' ? $reasonLabel($reasonEnd) : '',
             ];
         }
 
         $reportRows = $reportsByGroupId[$groupId] ?? [];
-        usort($reportRows, static function (array $a, array $b): int {
-            return strcmp((string) ($b['meeting_date'] ?? ''), (string) ($a['meeting_date'] ?? ''));
-        });
+        usort($reportRows, static fn (array $a, array $b): int => strcmp((string) ($b['meeting_date'] ?? ''), (string) ($a['meeting_date'] ?? '')));
         $latestReport = $reportRows[0] ?? null;
         $latestReportDate = is_array($latestReport) ? normalize_ymd_date((string) ($latestReport['meeting_date'] ?? '')) : '';
-        $latestReportTopic = is_array($latestReport) ? trim((string) ($latestReport['material_topic'] ?? '')) : '';
 
-        ob_start();
-        require resource_path('views/partials/people_tree_group_history_content.blade.php');
+        $reportItems = [];
+        foreach ($reportRows as $reportRow) {
+            $meetingDate = normalize_ymd_date((string) ($reportRow['meeting_date'] ?? ''));
+            $progress = normalize_dg_progress_value((string) ($reportRow['group_progress'] ?? ''));
+            $absentNames = $reportPersonNames($reportRow['absent_member_ids'] ?? [], $reportRow['absent_member_names'] ?? []);
+            $meditationSharerNames = $reportPersonNames($reportRow['meditation_sharer_ids'] ?? [], $reportRow['meditation_sharer_names'] ?? []);
+            $createdAt = trim((string) ($reportRow['created_at'] ?? ''));
+            $sharingScore = is_numeric($reportRow['sharing_openness'] ?? null) ? (int) $reportRow['sharing_openness'] : 0;
+
+            $qualityTags = [];
+            if ($isTruthy($reportRow['quality_prepare'] ?? 'false')) {
+                $qualityTags[] = 'Persiapan Materi';
+            }
+            if ($isTruthy($reportRow['quality_pray'] ?? 'false')) {
+                $qualityTags[] = 'Mendoakan Anggota';
+            }
+            if ($isTruthy($reportRow['quality_share_meditation'] ?? 'false')) {
+                $qualityTags[] = 'Share Meditasi';
+            }
+            if ($isTruthy($reportRow['quality_relational'] ?? 'false')) {
+                $qualityTags[] = 'Komunikasi Relasional';
+            }
+
+            $photos = is_array($reportRow['meeting_photos'] ?? null) ? $reportRow['meeting_photos'] : [];
+            $photoLinks = [];
+            foreach (array_values(array_slice($photos, 0, 3)) as $photoIndex => $photo) {
+                if (! is_array($photo)) {
+                    continue;
+                }
+                $path = trim((string) ($photo['path'] ?? ''));
+                $name = trim((string) ($photo['name'] ?? '')) ?: 'Foto jurnal';
+                $url = function_exists('secure_upload_url') ? secure_upload_url($path, false, $name) : '';
+                if ($url !== '') {
+                    $photoLinks[] = [
+                        'url' => $url,
+                        'name' => $name,
+                        'label' => 'Lihat foto '.(string) ($photoIndex + 1),
+                    ];
+                }
+            }
+
+            $reportItems[] = [
+                'meeting_date_label' => $meetingDate !== '' ? format_indo_date($meetingDate) : '-',
+                'progress' => $progress,
+                'stage_pill_class' => $progress !== '' ? $stagePillClass($progress) : '',
+                'created_at_label' => $createdAt !== '' ? format_datetime_id($createdAt) : '',
+                'material_topic' => trim((string) ($reportRow['material_topic'] ?? '')) ?: '-',
+                'absent_label' => $absentNames !== '-' ? $absentNames : 'Tidak ada',
+                'absence_reason' => trim((string) ($reportRow['absence_reason'] ?? '')),
+                'quality_tags' => $qualityTags,
+                'sharing_label' => $sharingScore >= 1 && $sharingScore <= 10 ? ((string) $sharingScore).' / 10' : '-',
+                'meditation_sharer_names' => $meditationSharerNames,
+                'meditation_min_times' => max(0, (int) ($reportRow['meditation_min_times'] ?? 0)),
+                'additional_notes' => trim((string) ($reportRow['additional_notes'] ?? '')) ?: '-',
+                'photo_count' => count($photos),
+                'photo_links' => $photoLinks,
+            ];
+        }
 
         $views[$groupId] = [
             'title' => 'Riwayat Kelompok',
-            'content' => (string) ob_get_clean(),
+            'content' => view('partials.people_tree_group_history_content', [
+                'groupName' => $groupName,
+                'groupStage' => $groupStage,
+                'groupStatusText' => $groupStatusLabel($groupStatus),
+                'reportCount' => count($reportItems),
+                'latestReportDateLabel' => $latestReportDate !== '' ? format_indo_date($latestReportDate) : '-',
+                'groupNotes' => $groupNotes,
+                'leadershipItems' => $leadershipItems,
+                'membershipItems' => $membershipItems,
+                'reportItems' => $reportItems,
+            ])->render(),
         ];
     }
 

@@ -16,6 +16,7 @@ use App\Http\Requests\DiscipleshipPeopleTree\SavePeopleTreePersonRequest;
 use App\Services\Discipleship\CurrentDiscipleshipScope;
 use App\Services\DiscipleshipPeopleTree\PeopleTreeDetailData;
 use App\Services\DiscipleshipPeopleTree\PeopleTreePageData;
+use App\Services\DiscipleshipPeopleTree\PeopleTreePanelViewModel;
 use App\Services\DiscipleshipPeopleTree\PeopleTreeWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -28,11 +29,14 @@ class PeopleTreeController extends Controller
     public function index(
         Request $request,
         PeopleTreePageData $pageData,
+        PeopleTreePanelViewModel $panelViewModel,
         CurrentDiscipleshipScope $scope,
     ): RedirectResponse|View {
+        $baseData = $pageData->forCurrentContext($request);
         $data = [
-            ...$pageData->forCurrentContext($request),
+            ...$baseData,
             'pageTitle' => 'Pohon Pemuridan',
+            'panel' => $panelViewModel->build($baseData, $request),
         ];
 
         if ($request->header('X-Discipleship-Fragment') === 'tab') {

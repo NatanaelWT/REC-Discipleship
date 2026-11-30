@@ -1,6 +1,7 @@
 import { isDiscipleshipPage } from './modules/core.js';
 
 let imageVariantModule;
+let meetingReportRecapModule;
 
 const setupImageVariants = (root = document) => {
     if (!imageVariantModule) {
@@ -17,9 +18,27 @@ const setupImageVariants = (root = document) => {
         });
 };
 
+const setupMeetingReportRecap = (root = document) => {
+    if (!meetingReportRecapModule) {
+        meetingReportRecapModule = import('./modules/meeting-report-recap.js');
+    }
+
+    return meetingReportRecapModule.then((module) => {
+        const setup = module.setupMeetingReportRecap || module.default;
+        if (typeof setup === 'function') {
+            setup(root);
+        }
+    }).catch(() => {
+        // Biarkan halaman tetap bisa dibaca bila chunk recap gagal dimuat.
+    });
+};
+
 const bootOptionalModules = () => {
     if (document.querySelector('[data-client-image-variants]')) {
         setupImageVariants(document);
+    }
+    if (document.querySelector('[data-dg-recap-panel], .dg-meeting-recap-panel')) {
+        setupMeetingReportRecap(document);
     }
 
     const observer = new MutationObserver((mutations) => {
@@ -32,6 +51,11 @@ const bootOptionalModules = () => {
                     setupImageVariants(node.parentElement || document);
                 } else if (node.querySelector('[data-client-image-variants]')) {
                     setupImageVariants(node);
+                }
+                if (node.matches('[data-dg-recap-panel], .dg-meeting-recap-panel')) {
+                    setupMeetingReportRecap(node);
+                } else if (node.querySelector('[data-dg-recap-panel], .dg-meeting-recap-panel')) {
+                    setupMeetingReportRecap(node);
                 }
             });
         });
