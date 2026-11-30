@@ -24,7 +24,7 @@ class DiscipleshipTargetPageTest extends TestCase
             ->assertSee('Simpan Target');
     }
 
-    public function test_central_user_filters_one_branch_in_readonly_card_layout(): void
+    public function test_central_user_can_edit_and_update_selected_branch_targets(): void
     {
         $this->createBranchTable();
         $this->seedTargets();
@@ -37,11 +37,76 @@ class DiscipleshipTargetPageTest extends TestCase
             ->assertDontSee('central-rekap-toolbar', false)
             ->assertSee('Cabang GM')
             ->assertSee('class="card settings-target-card"', false)
-            ->assertSee('class="settings-target-field-value">222</span>', false)
-            ->assertSee('Hanya Lihat')
-            ->assertSee('Semua Cabang')
-            ->assertDontSee('name="target_msk_completed"', false)
-            ->assertDontSee('Simpan Target');
+            ->assertSee('name="target_msk_completed"', false)
+            ->assertSee('value="222"', false)
+            ->assertSee('Simpan Target')
+            ->assertDontSee('Hanya Lihat');
+
+        // Simulate another tab switching session branch. Explicit branch_id on
+        // the POST action must still target Cabang GM without touching Kutisari.
+        $this->get('/pemuridan/target?branch_id=1')->assertOk();
+
+        $this->post('/pemuridan/target?branch_id=2', [
+            'action' => 'save_discipleship_targets',
+            'branch_id' => '2',
+            'target_dg_total_people' => 331,
+            'target_msk_completed' => 332,
+            'target_dg1_people' => 333,
+            'target_dg2_people' => 334,
+            'target_dg3_people' => 335,
+        ])->assertRedirect('/pemuridan/target?branch_id=2&saved=1');
+
+        $this->assertSame(331, (int) DB::table('cabang')->where('id', 2)->value('camp_gap_participant_target'));
+        $this->assertSame(332, (int) DB::table('cabang')->where('id', 2)->value('msk_completion_target'));
+        $this->assertSame(333, (int) DB::table('cabang')->where('id', 2)->value('dg1_completion_target'));
+        $this->assertSame(334, (int) DB::table('cabang')->where('id', 2)->value('dg2_completion_target'));
+        $this->assertSame(335, (int) DB::table('cabang')->where('id', 2)->value('dg3_completion_target'));
+        $this->assertSame(111, (int) DB::table('cabang')->where('id', 1)->value('camp_gap_participant_target'));
+
+        $this->get('/pemuridan/target?branch_id=2&saved=1')
+            ->assertOk()
+            ->assertSee('Target DG & MSK berhasil disimpan.')
+            ->assertSee('value="332"', false);
+    }
+
+    public function test_central_user_cannot_update_inactive_testing_branch_targets(): void
+    {
+        $this->createBranchTable();
+        $this->seedTargets();
+        $testingBranchId = $this->seedTestingTargets();
+        $this->actingAsRecUser('recpusat', null, 'pemuridan_pusat');
+
+        $this->post('/pemuridan/target?branch_id='.$testingBranchId, [
+            'action' => 'save_discipleship_targets',
+            'branch_id' => (string) $testingBranchId,
+            'target_dg_total_people' => 777,
+            'target_msk_completed' => 777,
+            'target_dg1_people' => 777,
+            'target_dg2_people' => 777,
+            'target_dg3_people' => 777,
+        ])->assertRedirect();
+
+        $this->assertSame(50, (int) DB::table('cabang')->where('id', $testingBranchId)->value('camp_gap_participant_target'));
+    }
+
+    public function test_branch_user_cannot_override_another_branch_via_query_parameter(): void
+    {
+        $this->createBranchTable();
+        $this->seedTargets();
+        $this->actingAsRecUser('kutisari_user', 'kutisari', 'pemuridan_cabang');
+
+        $this->post('/pemuridan/target?branch_id=2', [
+            'action' => 'save_discipleship_targets',
+            'branch_id' => '2',
+            'target_dg_total_people' => 444,
+            'target_msk_completed' => 445,
+            'target_dg1_people' => 446,
+            'target_dg2_people' => 447,
+            'target_dg3_people' => 448,
+        ])->assertRedirect('/pemuridan/target?saved=1');
+
+        $this->assertSame(444, (int) DB::table('cabang')->where('id', 1)->value('camp_gap_participant_target'));
+        $this->assertSame(221, (int) DB::table('cabang')->where('id', 2)->value('camp_gap_participant_target'));
     }
 
     public function test_central_all_filter_groups_every_branch_by_target_type(): void

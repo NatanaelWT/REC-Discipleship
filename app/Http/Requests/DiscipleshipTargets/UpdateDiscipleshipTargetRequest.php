@@ -3,6 +3,7 @@
 namespace App\Http\Requests\DiscipleshipTargets;
 
 use App\Services\Auth\CurrentUserContext;
+use App\Services\Branches\BranchCatalog;
 use App\Services\DiscipleshipTargets\DiscipleshipTargetNormalizer;
 use App\Services\Routing\AppPageRouteMap;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,7 +17,8 @@ class UpdateDiscipleshipTargetRequest extends FormRequest
 
         return $context->isLoggedIn()
             && $context->canAccessPage('discipleship_targets')
-            && $context->canUseAction('save_discipleship_targets');
+            && $context->canUseAction('save_discipleship_targets')
+            && $this->targetBranchSlug() !== '';
     }
 
     protected function prepareForValidation()
@@ -58,6 +60,44 @@ class UpdateDiscipleshipTargetRequest extends FormRequest
             'dg2_completion_target' => (int) $this->input('dg2_completion_target', 50),
             'dg3_completion_target' => (int) $this->input('dg3_completion_target', 50),
         ];
+    }
+
+    public function targetBranchId(): ?int
+    {
+        $context = app(CurrentUserContext::class);
+        if ($context->isDiscipleshipBranch() || $context->isDeveloper()) {
+            return $context->branchId();
+        }
+
+        if (! $context->isDiscipleshipCentral()) {
+            return null;
+        }
+
+        // Central writes must carry an explicit active branch_id in the request
+        // so another tab changing the session branch never causes cross-branch writes.
+        $rawBranchId = $this->query->has('branch_id')
+            ? $this->query('branch_id')
+            : $this->input('branch_id');
+        $branchId = filter_var(trim((string) $rawBranchId), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($branchId === false) {
+            return null;
+        }
+
+        return app(BranchCatalog::class)->isActiveId((int) $branchId, false)
+            ? (int) $branchId
+            : null;
+    }
+
+    public function targetBranchSlug(): string
+    {
+        $branchId = $this->targetBranchId();
+        if ($branchId === null) {
+            return '';
+        }
+
+        $includeInactive = app(CurrentUserContext::class)->isDeveloper();
+
+        return app(BranchCatalog::class)->slugForId($branchId, $includeInactive);
     }
 
     protected function failedAuthorization()

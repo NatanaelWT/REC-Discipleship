@@ -3527,6 +3527,20 @@ textarea:focus-visible {
   background: color-mix(in srgb, var(--field-accent) 5%, white);
 }
 
+a.settings-target-branch-card {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+a.settings-target-branch-card:hover,
+a.settings-target-branch-card:focus-visible {
+  border-color: var(--field-accent);
+  background: color-mix(in srgb, var(--field-accent) 10%, white);
+  transform: translateY(-1px);
+  outline: none;
+}
+
 .settings-target-branch-card span {
   color: #475569;
   font-size: 14px;
